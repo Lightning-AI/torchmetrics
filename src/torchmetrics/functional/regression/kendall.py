@@ -199,8 +199,10 @@ def _calculate_p_value(
     target_ties_p2: Optional[Tensor],
     variant: _MetricVariant,
     alternative: Optional[_TestAlternative],
+    dtype: torch.dtype,
 ) -> Tensor:
     """Calculate p-value for Kendall's tau from metric metadata."""
+    n_total = n_total.to(dtype)
     t_value_denominator_base = n_total * (n_total - 1) * (2 * n_total + 5)
     if variant == _MetricVariant.A:
         t_value = 3 * con_min_dis_pairs / torch.sqrt(t_value_denominator_base / 2)
@@ -313,6 +315,7 @@ def _kendall_corrcoef_compute(
             target_ties_p2,
             variant,
             alternative,
+            torch.promote_types(torch.result_type(preds, target), torch.get_default_dtype()),
         )
         if alternative
         else None
