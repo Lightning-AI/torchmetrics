@@ -228,6 +228,20 @@ def _sum_over_dicts(total_n_grams: dict[int, Tensor], n_grams: dict[int, Tensor]
     return total_n_grams
 
 
+def _keep_orders_in_target(pred_n_grams: dict[int, Tensor], target_n_grams: dict[int, Tensor]) -> dict[int, Tensor]:
+    """Keep the hypothesis n-gram totals only for the orders for which the reference has any n-grams.
+
+    Args:
+        pred_n_grams: A dictionary containing a sentence-level number of hypothesis n-grams.
+        target_n_grams: A dictionary containing a sentence-level number of reference n-grams.
+
+    Return:
+        A dictionary containing the hypothesis n-gram totals of the orders present in the reference.
+
+    """
+    return {n: count for n, count in pred_n_grams.items() if target_n_grams.get(n, 0) > 0}
+
+
 def _calculate_fscore(
     matching_char_n_grams: dict[int, Tensor],
     matching_word_n_grams: dict[int, Tensor],
@@ -442,8 +456,6 @@ def _chrf_score_update(
             pred_char_n_grams,
             pred_word_n_grams,
         ) = _get_n_grams_counts_and_total_ngrams(pred, n_char_order, n_word_order, lowercase, whitespace)
-        total_preds_char_n_grams = _sum_over_dicts(total_preds_char_n_grams, pred_char_n_grams)
-        total_preds_word_n_grams = _sum_over_dicts(total_preds_word_n_grams, pred_word_n_grams)
 
         (
             sentence_level_f_score,
@@ -468,6 +480,14 @@ def _chrf_score_update(
         if sentence_chrf_score is not None:
             sentence_chrf_score.append(sentence_level_f_score.unsqueeze(0))
 
+        # Like chrF++.py and sacreBLEU, hypothesis n-grams of an order are only counted when the selected reference
+        # has n-grams of that order, e.g. a 4-character reference contributes no 5- and 6-gram statistics at all.
+        total_preds_char_n_grams = _sum_over_dicts(
+            total_preds_char_n_grams, _keep_orders_in_target(pred_char_n_grams, target_char_n_grams)
+        )
+        total_preds_word_n_grams = _sum_over_dicts(
+            total_preds_word_n_grams, _keep_orders_in_target(pred_word_n_grams, target_word_n_grams)
+        )
         total_target_char_n_grams = _sum_over_dicts(total_target_char_n_grams, target_char_n_grams)
         total_target_word_n_grams = _sum_over_dicts(total_target_word_n_grams, target_word_n_grams)
         total_matching_char_n_grams = _sum_over_dicts(total_matching_char_n_grams, matching_char_n_grams)
