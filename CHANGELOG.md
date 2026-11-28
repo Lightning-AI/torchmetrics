@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed `CHRFScore` counting hypothesis n-grams of orders the reference has no n-grams of, which lowered corpus-level scores with short references ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
+- Fixed `CHRFScore` counting hypothesis n-grams of orders the reference has no n-grams of, which lowered corpus-level scores with short references ([#3683](https://github.com/Lightning-AI/torchmetrics/pull/3683))
 
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
