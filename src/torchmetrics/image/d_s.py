@@ -15,13 +15,17 @@
 from collections.abc import Sequence
 from typing import Any, List, Optional, Union
 
+import torch
 from torch import Tensor
 from typing_extensions import Literal
 
-from torchmetrics.functional.image.d_s import _spatial_distortion_index_compute, _spatial_distortion_index_update
+from torchmetrics.functional.image.d_s import (
+    _spatial_distortion_index_reduce,
+    _spatial_distortion_index_update,
+    _spatial_distortion_index_uqi_maps,
+)
 from torchmetrics.metric import Metric
 from torchmetrics.utilities import rank_zero_warn
-from torchmetrics.utilities.data import dim_zero_cat
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE, _TORCHVISION_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
 
@@ -160,15 +164,22 @@ class SpatialDistortionIndex(Metric):
 
     def compute(self) -> Tensor:
         """Compute and returns spatial distortion index."""
-        preds = dim_zero_cat(self.preds)
-        ms = dim_zero_cat(self.ms)
-        pan = dim_zero_cat(self.pan)
-        pan_lr = dim_zero_cat(self.pan_lr) if len(self.pan_lr) > 0 else None
-        target = {"ms": ms, "pan": pan}
-        target.update({"pan_lr": pan_lr} if pan_lr is not None else {})
-        return _spatial_distortion_index_compute(
-            preds, ms, pan, pan_lr, self.norm_order, self.window_size, self.reduction
-        )
+        preds = self.preds if isinstance(self.preds, list) else [self.preds]
+        ms = self.ms if isinstance(self.ms, list) else [self.ms]
+        pan = self.pan if isinstance(self.pan, list) else [self.pan]
+        pan_lr: list[Optional[Tensor]]
+        if isinstance(self.pan_lr, Tensor):
+            pan_lr = [self.pan_lr]
+        else:
+            pan_lr = list(self.pan_lr) if len(self.pan_lr) > 0 else [None] * len(preds)
+        # Updates may have different spatial sizes, so build the UQI maps per update and average them together.
+        maps = [
+            _spatial_distortion_index_uqi_maps(p, m, pa, pl, self.window_size)
+            for p, m, pa, pl in zip(preds, ms, pan, pan_lr)
+        ]
+        m1 = torch.cat([m[0] for m in maps], dim=-1)
+        m2 = torch.cat([m[1] for m in maps], dim=-1)
+        return _spatial_distortion_index_reduce(m1, m2, self.norm_order, self.reduction)
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None
