@@ -429,3 +429,15 @@ def test_d_s_invalid_type(ms, pan, pan_lr, match):
     preds_t = torch.rand((1, 1, 16, 16))
     with pytest.raises(TypeError, match=match):
         spatial_distortion_index(preds_t, ms, pan, pan_lr, norm_order=1, window_size=7)
+
+
+def test_d_s_updates_with_different_image_sizes():
+    """Test that updates with different spatial sizes can be computed together (issue #3685)."""
+    gen = torch.Generator().manual_seed(847)
+    metric = SpatialDistortionIndex(reduction="none")
+    for n, h, w, scale in [(1, 12, 14, 2), (2, 15, 13, 3)]:
+        ms = torch.rand(n, 2, h, w, generator=gen)
+        preds = torch.rand(n, 2, h * scale, w * scale, generator=gen)
+        metric.update(preds, {"ms": ms, "pan": preds, "pan_lr": ms})
+    result = metric.compute()
+    torch.testing.assert_close(result, torch.zeros_like(result), atol=1e-6, rtol=0)
