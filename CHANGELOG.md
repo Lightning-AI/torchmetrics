@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed `ROUGEScore` and `rouge_score` scoring text in non-Latin scripts as empty: the default normalizer now keeps letters, marks and digits of every script instead of only `[a-z0-9]` ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
+- Fixed `ROUGEScore` and `rouge_score` scoring text in non-Latin scripts as empty: the default normalizer now keeps letters, marks and digits of every script instead of only `[a-z0-9]` ([#3686](https://github.com/Lightning-AI/torchmetrics/pull/3686))
 
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
