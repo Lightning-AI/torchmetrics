@@ -120,8 +120,9 @@ class HausdorffDistance(Metric):
             directed=self.directed,
             input_format=self.input_format,
         )
-        self.score += score.sum()
-        self.total += score.numel()
+        # classes absent from both preds and target give nan and are excluded from the running mean
+        self.score += score.nansum()
+        self.total += (~score.isnan()).sum()
 
     def compute(self) -> Tensor:
         """Compute final Hausdorff distance over states."""

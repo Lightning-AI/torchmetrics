@@ -152,3 +152,36 @@ def test_hausdorff_distance_non_square_input():
     reference = monai_hausdorff_distance(preds, target)
 
     assert torch.allclose(result, reference.to(result))
+
+
+def _absent_class_inputs():
+    """Index masks with 3 classes where class 2 appears in neither preds nor target."""
+    target = torch.zeros(1, 8, 8, dtype=torch.long)
+    target[0, 2:5, 2:5] = 1
+    preds = torch.zeros(1, 8, 8, dtype=torch.long)
+    preds[0, 2:6, 2:5] = 1
+    return preds, target
+
+
+@pytest.mark.parametrize("directed", [True, False])
+def test_hausdorff_distance_class_absent_from_both(directed):
+    """Test that a class absent from preds and target gives nan instead of raising an error (issue #3682)."""
+    preds, target = _absent_class_inputs()
+    res = hausdorff_distance(preds, target, num_classes=3, input_format="index", directed=directed)
+    assert res.shape == (1, 2)
+    assert res[0, 0] == 1.0
+    assert torch.isnan(res[0, 1])
+
+    # class present in only one of preds and target still gives inf
+    preds[0, 7, 7] = 2
+    res = hausdorff_distance(preds, target, num_classes=3, input_format="index", directed=directed)
+    assert res[0, 0] == 1.0
+    assert torch.isinf(res[0, 1])
+
+
+def test_hausdorff_distance_module_skips_absent_class():
+    """Test that the module ignores classes absent from both preds and target in the running mean."""
+    preds, target = _absent_class_inputs()
+    metric = HausdorffDistance(num_classes=3, input_format="index")
+    metric.update(preds, target)
+    assert metric.compute() == 1.0
