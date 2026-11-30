@@ -94,6 +94,16 @@ def test_error_on_different_shape(metric_class=CosineSimilarity):
         metric(torch.randn(100, 2), torch.randn(50, 2))
 
 
+@pytest.mark.parametrize("reduction", ["foo", "elementwise_mean"])
+def test_error_on_invalid_reduction(reduction):
+    """Test that the class and the functional version both reject an unknown reduction."""
+    p, q = torch.rand(4, 5), torch.rand(4, 5)
+    with pytest.raises(ValueError, match="Expected argument `reduction` to be one of"):
+        CosineSimilarity(reduction=reduction)
+    with pytest.raises(ValueError, match="Expected argument `reduction` to be one of"):
+        cosine_similarity(p, q, reduction=reduction)
+
+
 def test_error_on_non_2d_input():
     """Test that error is raised if input is not 2-dimensional."""
     metric = CosineSimilarity()

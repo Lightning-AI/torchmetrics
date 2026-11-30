@@ -116,6 +116,16 @@ def test_error_on_different_shape():
         metric(torch.randn(100), torch.randn(50))
 
 
+@pytest.mark.parametrize("reduction", ["foo", "elementwise_mean"])
+def test_error_on_invalid_reduction(reduction):
+    """Test that the class and the functional version both reject an unknown reduction."""
+    p, q = torch.rand(4, 5), torch.rand(4, 5)
+    with pytest.raises(ValueError, match="Expected argument `reduction` to be one of"):
+        KLDivergence(reduction=reduction)
+    with pytest.raises(ValueError, match="Expected argument `reduction` to be one of"):
+        kl_divergence(p, q, reduction=reduction)
+
+
 def test_error_on_multidim_tensors():
     """Test that error is raised if a larger than 2D tensor is given as input."""
     metric = KLDivergence()
