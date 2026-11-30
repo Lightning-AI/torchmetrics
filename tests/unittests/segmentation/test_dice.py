@@ -187,7 +187,7 @@ def test_corner_case_zero_denominator(aggregation_level, average):
 
 
 @pytest.mark.parametrize("compute_groups", [True, False])
-def test_dice_score_metric_collection(compute_groups: bool, num_batches: int = 4):
+def test_dice_score_metric_collection(compute_groups: bool):
     """Test that the metric works within a metric collection with and without compute groups."""
     metric_collection = MetricCollection(
         metrics={
@@ -207,8 +207,9 @@ def test_dice_score_metric_collection(compute_groups: bool, num_batches: int = 4
         compute_groups=compute_groups,
     )
 
-    for _ in range(num_batches):
-        metric_collection.update(_one_hot_input_1.preds, _one_hot_input_1.target)
+    # The fixture stores multiple batches. Each update expects (N, C, H, W).
+    for preds, target in zip(_one_hot_input_1.preds, _one_hot_input_1.target, strict=True):
+        metric_collection.update(preds, target)
     result = metric_collection.compute()
 
     assert isinstance(result, dict)
