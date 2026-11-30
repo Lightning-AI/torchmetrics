@@ -86,6 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed multiclass stat scores, and the metrics built on them such as `MulticlassAccuracy`, allocating `num_classes**2` memory for non-micro averages, which ran out of memory for large `num_classes` ([#3343](https://github.com/Lightning-AI/torchmetrics/issues/3343))
 
 
+- Fixed `FleissKappa` with `mode="probs"` raising an error when there are fewer raters than categories ([#3538](https://github.com/Lightning-AI/torchmetrics/pull/3538))
+
+
 ---
 
 ## [1.9.0] - 2026-03-05
