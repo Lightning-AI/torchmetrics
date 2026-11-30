@@ -111,5 +111,8 @@ def kl_divergence(
         tensor(0.0853)
 
     """
+    allowed_reduction = ["mean", "sum", "none", None]
+    if reduction not in allowed_reduction:
+        raise ValueError(f"Expected argument `reduction` to be one of {allowed_reduction} but got {reduction}")
     measures, total = _kld_update(p, q, log_prob)
     return _kld_compute(measures, total, reduction)

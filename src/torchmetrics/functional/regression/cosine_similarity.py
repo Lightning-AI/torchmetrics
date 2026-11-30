@@ -97,5 +97,8 @@ def cosine_similarity(preds: Tensor, target: Tensor, reduction: Optional[str] = 
         tensor([ 1.0000, -1.0000])
 
     """
+    allowed_reduction = ("sum", "mean", "none", None)
+    if reduction not in allowed_reduction:
+        raise ValueError(f"Expected argument `reduction` to be one of {allowed_reduction} but got {reduction}")
     preds, target = _cosine_similarity_update(preds, target)
     return _cosine_similarity_compute(preds, target, reduction)
