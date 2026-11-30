@@ -450,6 +450,9 @@ def learned_perceptual_image_patch_similarity(
         tensor([0.1024, 0.0938])
 
     """
+    valid_net_type = ("vgg", "alex", "squeeze")
+    if net_type not in valid_net_type:
+        raise ValueError(f"Argument `net_type` must be one of {valid_net_type}, but got {net_type}.")
     net = _NoTrainLpips(net=net_type).to(device=img1.device, dtype=img1.dtype)
     loss = _lpips_update(img1, img2, net, normalize)
     return _lpips_compute(loss, reduction)
