@@ -86,6 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed multiclass stat scores, and the metrics built on them such as `MulticlassAccuracy`, allocating `num_classes**2` memory for non-micro averages, which ran out of memory for large `num_classes` ([#3343](https://github.com/Lightning-AI/torchmetrics/issues/3343))
 
 
+- Fixed `MulticlassExactMatch` and `MultilabelExactMatch` counting samples whose targets are all `ignore_index` as exact matches, which are now excluded from the score (in `samplewise` mode such a sample scores 0) ([#3585](https://github.com/Lightning-AI/torchmetrics/issues/3585))
+
+
 ---
 
 ## [1.9.0] - 2026-03-05
