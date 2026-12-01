@@ -70,7 +70,10 @@ class BinaryAUROC(BinaryPrecisionRecallCurve):
     size :math:`\mathcal{O}(n_{thresholds})` (constant memory).
 
     Args:
-        max_fpr: If not ``None``, calculates standardized partial AUC over the range ``[0, max_fpr]``.
+        max_fpr: If set, integrates the ROC curve over ``[0, max_fpr]`` and applies the
+            `McClish correction <https://pubmed.ncbi.nlm.nih.gov/2668680/>`__. A diagonal ROC curve scores 0.5
+            and a perfect classifier scores 1. For example, with ``max_fpr=0.2``, a raw area of 0.02 maps to
+            0.5 and a raw area of 0.2 maps to 1.
         thresholds:
             Can be one of:
 
