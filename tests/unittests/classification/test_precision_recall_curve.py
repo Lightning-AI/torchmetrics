@@ -137,7 +137,11 @@ class TestBinaryPrecisionRecallCurve(MetricTester):
             dtype=dtype,
         )
 
-    @pytest.mark.parametrize("threshold_fn", [lambda x: x, lambda x: x.numpy().tolist()], ids=["as tensor", "as list"])
+    @pytest.mark.parametrize(
+        "threshold_fn",
+        [lambda x: x, lambda x: x.numpy().tolist(), lambda x: x[torch.randperm(len(x))]],
+        ids=["as tensor", "as list", "as shuffled tensor"],
+    )
     def test_binary_precision_recall_curve_threshold_arg(self, inputs, threshold_fn):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
@@ -263,7 +267,11 @@ class TestMulticlassPrecisionRecallCurve(MetricTester):
             dtype=dtype,
         )
 
-    @pytest.mark.parametrize("threshold_fn", [lambda x: x, lambda x: x.numpy().tolist()], ids=["as tensor", "as list"])
+    @pytest.mark.parametrize(
+        "threshold_fn",
+        [lambda x: x, lambda x: x.numpy().tolist(), lambda x: x[torch.randperm(len(x))]],
+        ids=["as tensor", "as list", "as shuffled tensor"],
+    )
     def test_multiclass_precision_recall_curve_threshold_arg(self, inputs, threshold_fn):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
@@ -402,7 +410,11 @@ class TestMultilabelPrecisionRecallCurve(MetricTester):
             dtype=dtype,
         )
 
-    @pytest.mark.parametrize("threshold_fn", [lambda x: x, lambda x: x.numpy().tolist()], ids=["as tensor", "as list"])
+    @pytest.mark.parametrize(
+        "threshold_fn",
+        [lambda x: x, lambda x: x.numpy().tolist(), lambda x: x[torch.randperm(len(x))]],
+        ids=["as tensor", "as list", "as shuffled tensor"],
+    )
     def test_multilabel_precision_recall_curve_threshold_arg(self, inputs, threshold_fn):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
@@ -560,3 +572,10 @@ def test_binary_update_paths_agree():
         vectorized = _binary_precision_recall_curve_update_vectorized(preds, target, thresholds)
         looped = _binary_precision_recall_curve_update_loop(preds, target, thresholds)
         assert torch.equal(vectorized, looped)
+
+
+def test_thresholds_requiring_grad_keep_metric_copyable():
+    """Sorting the thresholds must not attach them to an autograd graph, which would break ``clone``."""
+    metric = BinaryPrecisionRecallCurve(thresholds=torch.tensor([0.5, 0.0, 1.0], requires_grad=True))
+    assert not metric.thresholds.requires_grad
+    metric.clone()

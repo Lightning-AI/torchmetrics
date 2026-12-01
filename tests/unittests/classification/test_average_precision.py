@@ -129,7 +129,11 @@ class TestBinaryAveragePrecision(MetricTester):
             dtype=dtype,
         )
 
-    @pytest.mark.parametrize("threshold_fn", [lambda x: x, lambda x: x.numpy().tolist()], ids=["as tensor", "as list"])
+    @pytest.mark.parametrize(
+        "threshold_fn",
+        [lambda x: x, lambda x: x.numpy().tolist(), lambda x: x[torch.randperm(len(x))]],
+        ids=["as tensor", "as list", "as shuffled tensor"],
+    )
     def test_binary_average_precision_threshold_arg(self, inputs, threshold_fn):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
@@ -262,17 +266,21 @@ class TestMulticlassAveragePrecision(MetricTester):
             dtype=dtype,
         )
 
+    @pytest.mark.parametrize("shuffle", [False, True], ids=["sorted", "shuffled"])
     @pytest.mark.parametrize("average", ["macro", "weighted", None])
-    def test_multiclass_average_precision_threshold_arg(self, inputs, average):
+    def test_multiclass_average_precision_threshold_arg(self, inputs, average, shuffle):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
         if (preds < 0).any():
             preds = preds.softmax(dim=-1)
+        thresholds = torch.linspace(0, 1, 100)
+        if shuffle:
+            thresholds = thresholds[torch.randperm(len(thresholds))]
         for pred, true in zip(preds, target):
             pred = torch.tensor(np.round(pred.numpy(), 2)) + 1e-6  # rounding will simulate binning
             ap1 = multiclass_average_precision(pred, true, num_classes=NUM_CLASSES, average=average, thresholds=None)
             ap2 = multiclass_average_precision(
-                pred, true, num_classes=NUM_CLASSES, average=average, thresholds=torch.linspace(0, 1, 100)
+                pred, true, num_classes=NUM_CLASSES, average=average, thresholds=thresholds
             )
             assert torch.allclose(ap1, ap2)
 
@@ -382,17 +390,21 @@ class TestMultilabelAveragePrecision(MetricTester):
             dtype=dtype,
         )
 
+    @pytest.mark.parametrize("shuffle", [False, True], ids=["sorted", "shuffled"])
     @pytest.mark.parametrize("average", ["micro", "macro", "weighted", None])
-    def test_multilabel_average_precision_threshold_arg(self, inputs, average):
+    def test_multilabel_average_precision_threshold_arg(self, inputs, average, shuffle):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
         if (preds < 0).any():
             preds = sigmoid(preds)
+        thresholds = torch.linspace(0, 1, 100)
+        if shuffle:
+            thresholds = thresholds[torch.randperm(len(thresholds))]
         for pred, true in zip(preds, target):
             pred = torch.tensor(np.round(pred.numpy(), 1)) + 1e-6  # rounding will simulate binning
             ap1 = multilabel_average_precision(pred, true, num_labels=NUM_CLASSES, average=average, thresholds=None)
             ap2 = multilabel_average_precision(
-                pred, true, num_labels=NUM_CLASSES, average=average, thresholds=torch.linspace(0, 1, 100)
+                pred, true, num_labels=NUM_CLASSES, average=average, thresholds=thresholds
             )
             assert torch.allclose(ap1, ap2)
 

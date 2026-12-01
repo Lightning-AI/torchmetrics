@@ -121,7 +121,11 @@ class TestBinaryROC(MetricTester):
             dtype=dtype,
         )
 
-    @pytest.mark.parametrize("threshold_fn", [lambda x: x, lambda x: x.numpy().tolist()], ids=["as tensor", "as list"])
+    @pytest.mark.parametrize(
+        "threshold_fn",
+        [lambda x: x, lambda x: x.numpy().tolist(), lambda x: x[torch.randperm(len(x))]],
+        ids=["as tensor", "as list", "as shuffled tensor"],
+    )
     def test_binary_roc_threshold_arg(self, inputs, threshold_fn):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
@@ -251,7 +255,11 @@ class TestMulticlassROC(MetricTester):
             dtype=dtype,
         )
 
-    @pytest.mark.parametrize("threshold_fn", [lambda x: x, lambda x: x.numpy().tolist()], ids=["as tensor", "as list"])
+    @pytest.mark.parametrize(
+        "threshold_fn",
+        [lambda x: x, lambda x: x.numpy().tolist(), lambda x: x[torch.randperm(len(x))]],
+        ids=["as tensor", "as list", "as shuffled tensor"],
+    )
     def test_multiclass_roc_threshold_arg(self, inputs, threshold_fn):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
@@ -376,7 +384,11 @@ class TestMultilabelROC(MetricTester):
             dtype=dtype,
         )
 
-    @pytest.mark.parametrize("threshold_fn", [lambda x: x, lambda x: x.numpy().tolist()], ids=["as tensor", "as list"])
+    @pytest.mark.parametrize(
+        "threshold_fn",
+        [lambda x: x, lambda x: x.numpy().tolist(), lambda x: x[torch.randperm(len(x))]],
+        ids=["as tensor", "as list", "as shuffled tensor"],
+    )
     def test_multilabel_roc_threshold_arg(self, inputs, threshold_fn):
         """Test that different types of `thresholds` argument lead to same result."""
         preds, target = inputs
