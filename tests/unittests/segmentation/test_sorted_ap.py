@@ -32,6 +32,7 @@ from torch import Tensor
 
 from torchmetrics.functional.segmentation.sorted_ap import sorted_ap
 from torchmetrics.segmentation.sorted_ap import SortedAP
+from torchmetrics.utilities.data import dim_zero_cat
 from unittests import BATCH_SIZE, NUM_BATCHES
 from unittests._helpers import seed_all
 from unittests._helpers.testers import MetricTester
@@ -174,6 +175,15 @@ def _sample_inputs(max_instances: int) -> _Input:
 
 _inputs_sparse = _sample_inputs(max_instances=3)
 _inputs_dense = _sample_inputs(max_instances=6)
+
+
+def test_compute_with_synced_tensor_state():
+    """Metric._sync_dist replaces the list state with one concatenated tensor before compute."""
+    masks = torch.cat([_mask_at(6, 6, 0, 2, 0, 2), _mask_at(6, 6, 3, 5, 3, 5)])
+    metric = SortedAP()
+    metric.update([masks], [masks])
+    metric.jaccard = dim_zero_cat(metric.jaccard)  # mimic what happens after a distributed sync
+    assert torch.allclose(metric.compute(), torch.tensor(1.0))
 
 
 # --------------------------------------------------------------------------------------

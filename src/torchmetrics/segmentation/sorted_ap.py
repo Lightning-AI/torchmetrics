@@ -112,7 +112,10 @@ class SortedAP(Metric):
 
     def compute(self) -> Tensor:
         """Compute the sortedAP score over all accumulated state."""
-        jaccard = dim_zero_cat(self.jaccard) if self.jaccard else torch.empty(0, device=self.counts.device)
+        if isinstance(self.jaccard, Tensor) or len(self.jaccard) > 0:
+            jaccard = dim_zero_cat(self.jaccard)
+        else:
+            jaccard = torch.empty(0, device=self.counts.device)
         return _sorted_ap_compute(jaccard, self.counts)
 
     def plot(

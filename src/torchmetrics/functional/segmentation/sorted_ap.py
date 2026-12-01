@@ -192,9 +192,10 @@ def _sorted_ap_update(
         if n_match > 0:
             matched_jaccards.append(jaccard[match])
 
-    jaccard = torch.cat(matched_jaccards) if matched_jaccards else torch.empty(0)
-    counts = torch.tensor([tp0, fn0, n_pd], dtype=torch.long, device=jaccard.device)
-    return jaccard, counts, torch.tensor(len(preds), device=jaccard.device)
+    device = preds[0].device if len(preds) > 0 else torch.device("cpu")
+    jaccard = torch.cat(matched_jaccards) if matched_jaccards else torch.empty(0, device=device)
+    counts = torch.tensor([tp0, fn0, n_pd], dtype=torch.long, device=device)
+    return jaccard, counts, torch.tensor(len(preds), device=device)
 
 
 def _sorted_ap_compute(jaccard: Tensor, counts: Tensor) -> Tensor:
@@ -217,14 +218,15 @@ def _sorted_ap_compute(jaccard: Tensor, counts: Tensor) -> Tensor:
     tp0 = int(counts[0])
     fn0 = int(counts[1])
     n_pd = int(counts[2])
+    device = counts.device
 
     # degenerate cases
     if tp0 == 0 and fn0 != 0:
-        return torch.tensor(0.0)
+        return torch.tensor(0.0, device=device)
     if n_pd == 0 and fn0 == 0:
-        return torch.tensor(1.0)
+        return torch.tensor(1.0, device=device)
     if jaccard.numel() == 0:
-        return torch.tensor(0.0)
+        return torch.tensor(0.0, device=device)
 
     ious, _ = torch.sort(jaccard)  # [IoU_1, ..., IoU_TP0] ascending
     device = ious.device
