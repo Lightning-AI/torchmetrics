@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import math
 from typing import Union
 
 import torch
@@ -38,7 +39,10 @@ def _jsd_update(p: Tensor, q: Tensor, log_prob: bool) -> tuple[Tensor, int]:
 
     total = p.shape[0]
     if log_prob:
-        mean = torch.logsumexp(torch.stack([p, q]), dim=0) - torch.log(torch.tensor(2.0))
+        both_zero = p.isneginf() & q.isneginf()
+        stacked = torch.stack([p, q]).masked_fill(both_zero.unsqueeze(0), 0.0)
+        mean = torch.logsumexp(stacked, dim=0) - math.log(2.0)
+        mean = mean.masked_fill(both_zero, -torch.inf)
         measures = 0.5 * kl_divergence(p, mean, log_prob=log_prob, reduction=None) + 0.5 * kl_divergence(
             q, mean, log_prob=log_prob, reduction=None
         )

@@ -140,20 +140,32 @@ def test_inf_case():
     assert not torch.isfinite(metric.compute())
 
 
-def test_zero_probability_log_prob():
-    """When p has log(0) = -inf in log_prob=True mode, the score should not output NaN."""
-    p = torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.5, 0.5]])
-    q = torch.tensor([[0.5, 0.25, 0.25], [0.0, 0.5, 0.5]])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_zero_probability_log_prob(dtype):
+    """When p has log(0) = -inf in log_prob=True mode, score and gradients should be finite."""
+    p = torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.5, 0.5]], dtype=dtype)
+    q = torch.tensor([[0.5, 0.25, 0.25], [0.0, 0.5, 0.5]], dtype=dtype)
     expected = kl_divergence(p, q, log_prob=False)
 
     log_p = p.log().requires_grad_(True)
-    log_q = q.log()
+    log_q = q.log().requires_grad_(True)
     res = kl_divergence(log_p, log_q, log_prob=True)
     torch.testing.assert_close(res, expected)
     res.backward()
     assert log_p.grad is not None
-    assert not torch.isnan(log_p.grad).any()
+    assert log_q.grad is not None
+    assert torch.isfinite(log_p.grad).all()
+    assert torch.isfinite(log_q.grad).all()
 
     metric = KLDivergence(log_prob=True)
-    metric.update(p.log(), q.log())
-    torch.testing.assert_close(metric.compute(), expected)
+    m_log_p = p.log().requires_grad_(True)
+    m_log_q = q.log().requires_grad_(True)
+    m_res = metric(m_log_p, m_log_q)
+    torch.testing.assert_close(m_res, expected)
+    m_res.backward()
+    assert m_log_p.grad is not None
+    assert m_log_q.grad is not None
+    assert torch.isfinite(m_log_p.grad).all()
+    assert torch.isfinite(m_log_q.grad).all()
+    torch.testing.assert_close(m_log_p.grad, log_p.grad)
+    torch.testing.assert_close(m_log_q.grad, log_q.grad)

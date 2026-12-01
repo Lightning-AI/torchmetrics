@@ -138,14 +138,45 @@ def test_zero_probability():
     assert not torch.isnan(metric.compute())
 
 
-def test_zero_probability_log_prob():
-    """When p or q has log(0) = -inf in log_prob=True mode, the score should not output NaN."""
-    p = torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.5, 0.5]])
-    q = torch.tensor([[0.2, 0.5, 0.3], [0.0, 0.5, 0.5]])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_zero_probability_log_prob(dtype):
+    """When p or q has log(0) = -inf in log_prob=True mode, score and gradients should be finite."""
+    p = torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.5, 0.5], [0.0, 0.3, 0.7]], dtype=dtype)
+    q = torch.tensor([[0.2, 0.5, 0.3], [0.0, 0.5, 0.5], [0.0, 0.8, 0.2]], dtype=dtype)
     expected = jensen_shannon_divergence(p, q, log_prob=False)
 
-    torch.testing.assert_close(jensen_shannon_divergence(p.log(), q.log(), log_prob=True), expected)
+    log_p = p.log().requires_grad_(True)
+    log_q = q.log().requires_grad_(True)
+    res = jensen_shannon_divergence(log_p, log_q, log_prob=True)
+    torch.testing.assert_close(res, expected)
+    res.backward()
+    assert log_p.grad is not None
+    assert log_q.grad is not None
+    assert torch.isfinite(log_p.grad).all()
+    assert torch.isfinite(log_q.grad).all()
+    assert log_p.grad[1, 0] == 0.0
+    assert log_q.grad[1, 0] == 0.0
+    assert log_p.grad[2, 0] == 0.0
+    assert log_q.grad[2, 0] == 0.0
+
+    # Active-coordinate gradients on the asymmetric shared-zero row must match the non-zero sub-distribution.
+    sub_p = p[2:3, 1:].log().requires_grad_(True)
+    sub_q = q[2:3, 1:].log().requires_grad_(True)
+    (jensen_shannon_divergence(sub_p, sub_q, log_prob=True) / p.shape[0]).backward()
+    assert sub_p.grad is not None
+    assert sub_q.grad is not None
+    torch.testing.assert_close(log_p.grad[2:3, 1:], sub_p.grad)
+    torch.testing.assert_close(log_q.grad[2:3, 1:], sub_q.grad)
 
     metric = JensenShannonDivergence(log_prob=True)
-    metric.update(p.log(), q.log())
-    torch.testing.assert_close(metric.compute(), expected)
+    m_log_p = p.log().requires_grad_(True)
+    m_log_q = q.log().requires_grad_(True)
+    m_res = metric(m_log_p, m_log_q)
+    torch.testing.assert_close(m_res, expected)
+    m_res.backward()
+    assert m_log_p.grad is not None
+    assert m_log_q.grad is not None
+    assert torch.isfinite(m_log_p.grad).all()
+    assert torch.isfinite(m_log_q.grad).all()
+    torch.testing.assert_close(m_log_p.grad, log_p.grad)
+    torch.testing.assert_close(m_log_q.grad, log_q.grad)
