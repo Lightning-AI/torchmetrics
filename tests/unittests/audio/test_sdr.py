@@ -136,6 +136,21 @@ def test_error_on_different_shape(metric_class=SignalDistortionRatio):
         metric(torch.randn(100), torch.randn(50))
 
 
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="test requires MPS")
+def test_sdr_mps():
+    """Test that the metric works on MPS, which has no float64 support, and matches the CPU result."""
+    seed_all(42)
+    preds, target = torch.randn(2, 4000), torch.randn(2, 4000)
+    expected = signal_distortion_ratio(preds, target)
+    result = signal_distortion_ratio(preds.to("mps"), target.to("mps"))
+    assert result.device.type == "mps"
+    assert torch.allclose(result.cpu(), expected, atol=1e-4)
+
+    metric = SignalDistortionRatio().to("mps")
+    metric.update(preds.to("mps"), target.to("mps"))
+    assert torch.allclose(metric.compute().cpu(), expected.mean(), atol=1e-4)
+
+
 def test_on_real_audio():
     """Test that metric works on real audio signal."""
     _, ref = wavfile.read(_SAMPLE_AUDIO_SPEECH)
