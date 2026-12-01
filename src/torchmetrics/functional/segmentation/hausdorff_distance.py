@@ -105,7 +105,7 @@ def hausdorff_distance(
                 spacing=spacing,
                 symmetric=not directed,
             )
-            edge_dists = (dist,) if directed else dist  # type: ignore[assignment]
+            edge_dists = dist if isinstance(dist, tuple) else (dist,)
             if all(d.numel() == 0 for d in edge_dists):
                 # class is absent from both preds and target, so the distance is undefined
                 distances[b, c] = torch.nan
