@@ -15,12 +15,15 @@
 from collections.abc import Sequence
 from typing import Any, List, Optional, Union
 
-from torch import Tensor
+from torch import Tensor, tensor
 from typing_extensions import Literal
 
-from torchmetrics.functional.image.d_s import _spatial_distortion_index_compute, _spatial_distortion_index_update
+from torchmetrics.functional.image.d_s import (
+    _spatial_distortion_index_reduce,
+    _spatial_distortion_index_update,
+    _spatial_distortion_index_uqi_maps,
+)
 from torchmetrics.metric import Metric
-from torchmetrics.utilities import rank_zero_warn
 from torchmetrics.utilities.data import dim_zero_cat
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE, _TORCHVISION_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -94,10 +97,10 @@ class SpatialDistortionIndex(Metric):
     plot_lower_bound: float = 0.0
     plot_upper_bound: float = 1.0
 
-    preds: List[Tensor]
-    ms: List[Tensor]
-    pan: List[Tensor]
-    pan_lr: List[Tensor]
+    ms_uqi_sum: List[Tensor]
+    ms_uqi_numel: List[Tensor]
+    preds_uqi_sum: List[Tensor]
+    preds_uqi_numel: List[Tensor]
 
     def __init__(
         self,
@@ -107,11 +110,6 @@ class SpatialDistortionIndex(Metric):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        rank_zero_warn(
-            "Metric `SpatialDistortionIndex` will save all targets and"
-            " predictions in buffer. For large datasets this may lead"
-            " to large memory footprint."
-        )
 
         if not isinstance(norm_order, int) or norm_order <= 0:
             raise ValueError(f"Expected `norm_order` to be a positive integer. Got norm_order: {norm_order}.")
@@ -123,10 +121,13 @@ class SpatialDistortionIndex(Metric):
         if reduction not in allowed_reductions:
             raise ValueError(f"Expected argument `reduction` be one of {allowed_reductions} but got {reduction}")
         self.reduction = reduction
-        self.add_state("preds", default=[], dist_reduce_fx="cat")
-        self.add_state("ms", default=[], dist_reduce_fx="cat")
-        self.add_state("pan", default=[], dist_reduce_fx="cat")
-        self.add_state("pan_lr", default=[], dist_reduce_fx="cat")
+        # One entry per update: the per-band sums of the two UQI maps and their element counts. Updates can have
+        # different image sizes, so these small 1-D tensors are gathered across processes instead of the images.
+        # List states also let a process that received no data take part in the sync.
+        self.add_state("ms_uqi_sum", default=[], dist_reduce_fx="cat")
+        self.add_state("ms_uqi_numel", default=[], dist_reduce_fx="cat")
+        self.add_state("preds_uqi_sum", default=[], dist_reduce_fx="cat")
+        self.add_state("preds_uqi_numel", default=[], dist_reduce_fx="cat")
 
     def update(self, preds: Tensor, target: dict[str, Tensor]) -> None:
         """Update state with preds and target.
@@ -152,22 +153,24 @@ class SpatialDistortionIndex(Metric):
         pan = target["pan"]
         pan_lr = target.get("pan_lr")
         preds, ms, pan, pan_lr = _spatial_distortion_index_update(preds, ms, pan, pan_lr)
-        self.preds.append(preds)
-        self.ms.append(target["ms"])
-        self.pan.append(target["pan"])
-        if "pan_lr" in target:
-            self.pan_lr.append(target["pan_lr"])
+        m1, m2 = _spatial_distortion_index_uqi_maps(preds, ms, pan, pan_lr, self.window_size)
+        self.ms_uqi_sum.append(m1.sum(dim=-1))
+        self.ms_uqi_numel.append(tensor([m1.shape[-1]], dtype=m1.dtype, device=m1.device))
+        self.preds_uqi_sum.append(m2.sum(dim=-1))
+        self.preds_uqi_numel.append(tensor([m2.shape[-1]], dtype=m2.dtype, device=m2.device))
 
     def compute(self) -> Tensor:
         """Compute and returns spatial distortion index."""
-        preds = dim_zero_cat(self.preds)
-        ms = dim_zero_cat(self.ms)
-        pan = dim_zero_cat(self.pan)
-        pan_lr = dim_zero_cat(self.pan_lr) if len(self.pan_lr) > 0 else None
-        target = {"ms": ms, "pan": pan}
-        target.update({"pan_lr": pan_lr} if pan_lr is not None else {})
-        return _spatial_distortion_index_compute(
-            preds, ms, pan, pan_lr, self.norm_order, self.window_size, self.reduction
+        ms_numel = dim_zero_cat(self.ms_uqi_numel)
+        preds_numel = dim_zero_cat(self.preds_uqi_numel)
+        # Every update added one sum per band, so the concatenated sums reshape to (updates, bands).
+        ms_sum = dim_zero_cat(self.ms_uqi_sum).reshape(len(ms_numel), -1).sum(dim=0)
+        preds_sum = dim_zero_cat(self.preds_uqi_sum).reshape(len(preds_numel), -1).sum(dim=0)
+        return _spatial_distortion_index_reduce(
+            ms_sum / ms_numel.sum(),
+            preds_sum / preds_numel.sum(),
+            self.norm_order,
+            self.reduction,
         )
 
     def plot(
