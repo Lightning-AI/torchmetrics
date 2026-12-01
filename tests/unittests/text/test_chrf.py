@@ -176,6 +176,28 @@ def test_chrf_keeps_reference_n_grams_of_a_zero_scoring_sentence():
     assert torch.allclose(chrf_score(preds, targets), expected, atol=1e-6)
 
 
+@pytest.mark.parametrize("word_order", [0, 2])
+def test_chrf_selects_the_same_reference_as_sacrebleu_on_a_tie(word_order):
+    """Test that the best reference is selected like in sacreBLEU when several references have the same score.
+
+    Neither hypothesis ``"cddc"`` nor ``"ccc eaeab cce"`` shares all n-gram orders with its references, so the choice
+    between references with the same chrF score depends on the eps smoothing terms, and the selected reference's n-gram
+    statistics enter the corpus-level score.
+
+    """
+    preds = ["ccc eaeab cce", "cddc"]
+    targets = [["e b e ecbe", "cdc ecee ab"], ["eb b eaae", "b aee a"]]
+    expected = _reference_sacrebleu_chrf(
+        preds, targets, char_order=6, word_order=word_order, lowercase=False, whitespace=False
+    )
+    assert torch.allclose(chrf_score(preds, targets, n_word_order=word_order), expected, atol=1e-6)
+
+    metric = CHRFScore(n_word_order=word_order)
+    for pred, target in zip(preds, targets):
+        metric.update([pred], [target])
+    assert torch.allclose(metric.compute(), expected, atol=1e-6)
+
+
 def test_chrf_does_not_reward_a_degraded_hypothesis():
     """Test that replacing one hypothesis with a worse one cannot raise the corpus-level score."""
     targets = [["the cat sat on a mat"], ["hello there my friend"]]

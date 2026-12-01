@@ -285,6 +285,59 @@ def _calculate_fscore(
     return (sum(char_n_gram_f_score.values()) + sum(word_n_gram_f_score.values())) / tensor(n_order)
 
 
+def _reference_selection_score(
+    matching_char_n_grams: dict[int, Tensor],
+    matching_word_n_grams: dict[int, Tensor],
+    hyp_char_n_grams: dict[int, Tensor],
+    hyp_word_n_grams: dict[int, Tensor],
+    ref_char_n_grams: dict[int, Tensor],
+    ref_word_n_grams: dict[int, Tensor],
+    n_char_order: int,
+    n_word_order: int,
+    n_order: float,
+    beta: float,
+) -> float:
+    """Calculate the sentence-level score used to select the best matching reference.
+
+    This follows the chrF++.py style eps smoothing of sacreBLEU (``CHRF(eps_smoothing=True)``): an n-gram order with no
+    matches adds ``eps`` instead of ``0``, hypothesis n-grams are not counted for an order the reference has no n-grams
+    of, and the sum is computed in double precision. When several references give the same chrF score, these ``eps``
+    terms decide which reference is selected, as in sacreBLEU.
+
+    Args:
+        matching_char_n_grams: A number of matching character n-grams between the reference and hypothesis.
+        matching_word_n_grams: A number of matching word n-grams between the reference and hypothesis.
+        hyp_char_n_grams: A total number of hypothesis character n-grams.
+        hyp_word_n_grams: A total number of hypothesis word n-grams.
+        ref_char_n_grams: A total number of reference character n-grams.
+        ref_word_n_grams: A total number of reference word n-grams.
+        n_char_order: A character n-gram order.
+        n_word_order: A word n-gram order.
+        n_order: A sum of character and word n-gram order.
+        beta: A parameter determining an importance of recall w.r.t. precision. If `beta=1`, their importance is equal.
+
+    Return:
+        A sentence-level chrF/chrF++ score with eps smoothing, as a Python float.
+
+    """
+    eps = 1e-16
+    factor = beta**2
+    score = 0.0
+    for matching_n_grams, hyp_n_grams, ref_n_grams, order in (
+        (matching_char_n_grams, hyp_char_n_grams, ref_char_n_grams, n_char_order),
+        (matching_word_n_grams, hyp_word_n_grams, ref_word_n_grams, n_word_order),
+    ):
+        for n in range(1, order + 1):
+            n_match = float(matching_n_grams.get(n, 0))
+            n_ref = float(ref_n_grams.get(n, 0))
+            n_hyp = float(hyp_n_grams.get(n, 0)) if n_ref > 0 else 0.0
+            precision = n_match / n_hyp if n_hyp > 0 else eps
+            recall = n_match / n_ref if n_ref > 0 else eps
+            denominator = factor * precision + recall
+            score += (1 + factor) * precision * recall / denominator if denominator > 0 else eps
+    return 100 * score / n_order
+
+
 def _calculate_sentence_level_chrf_score(
     targets: list[str],
     pred_char_n_grams_counts: dict[int, dict[tuple[str, ...], Tensor]],
@@ -329,6 +382,7 @@ def _calculate_sentence_level_chrf_score(
 
     """
     best_f_score = tensor(0.0)
+    best_selection_score = 0.0
     best_matching_char_n_grams: dict[int, Tensor] = defaultdict(lambda: tensor(0.0))
     best_matching_word_n_grams: dict[int, Tensor] = defaultdict(lambda: tensor(0.0))
     best_target_char_n_grams: dict[int, Tensor] = defaultdict(lambda: tensor(0.0))
@@ -354,11 +408,24 @@ def _calculate_sentence_level_chrf_score(
             n_order,
             beta,
         )
+        selection_score = _reference_selection_score(
+            matching_char_n_grams,
+            matching_word_n_grams,
+            pred_char_n_grams,
+            pred_word_n_grams,
+            target_char_n_grams,
+            target_word_n_grams,
+            n_char_order,
+            n_word_order,
+            n_order,
+            beta,
+        )
 
-        # The first reference always wins the tie so that a hypothesis scoring exactly 0.0 still reports that
+        # The first reference is always selected initially so that a hypothesis scoring exactly 0.0 still reports a
         # reference's n-gram counts; otherwise the caller sums zeros into the corpus recall denominator.
-        if i == 0 or f_score > best_f_score:
+        if i == 0 or selection_score > best_selection_score:
             best_f_score = f_score
+            best_selection_score = selection_score
             best_matching_char_n_grams = matching_char_n_grams
             best_matching_word_n_grams = matching_word_n_grams
             best_target_char_n_grams = target_char_n_grams
