@@ -172,7 +172,9 @@ def _spatial_distortion_index_uqi_maps(
         universal_image_quality_index(preds[:, i : i + 1], pan[:, i : i + 1], reduction="none").flatten()
         for i in range(length)
     ])
-    return m1, m2
+    # Summing many float16 UQI values near 1 overflows, so low-precision maps are returned as float32.
+    dtype = torch.promote_types(m1.dtype, torch.float32)
+    return m1.to(dtype), m2.to(dtype)
 
 
 def _spatial_distortion_index_reduce(

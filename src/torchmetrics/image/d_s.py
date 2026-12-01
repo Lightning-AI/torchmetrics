@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from collections.abc import Sequence
-from typing import Any, Optional, Union
+from typing import Any, List, Optional, Union
 
 from torch import Tensor, tensor
 from typing_extensions import Literal
@@ -24,6 +24,7 @@ from torchmetrics.functional.image.d_s import (
     _spatial_distortion_index_uqi_maps,
 )
 from torchmetrics.metric import Metric
+from torchmetrics.utilities.data import dim_zero_cat
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE, _TORCHVISION_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
 
@@ -96,10 +97,10 @@ class SpatialDistortionIndex(Metric):
     plot_lower_bound: float = 0.0
     plot_upper_bound: float = 1.0
 
-    ms_uqi_sum: Tensor
-    ms_uqi_numel: Tensor
-    preds_uqi_sum: Tensor
-    preds_uqi_numel: Tensor
+    ms_uqi_sum: List[Tensor]
+    ms_uqi_numel: List[Tensor]
+    preds_uqi_sum: List[Tensor]
+    preds_uqi_numel: List[Tensor]
 
     def __init__(
         self,
@@ -120,12 +121,13 @@ class SpatialDistortionIndex(Metric):
         if reduction not in allowed_reductions:
             raise ValueError(f"Expected argument `reduction` be one of {allowed_reductions} but got {reduction}")
         self.reduction = reduction
-        # Per-band sums of the two UQI maps and their element counts. Updates can have different image sizes, so
-        # these are summed across processes instead of concatenating the images.
-        self.add_state("ms_uqi_sum", default=tensor(0.0), dist_reduce_fx="sum")
-        self.add_state("ms_uqi_numel", default=tensor(0), dist_reduce_fx="sum")
-        self.add_state("preds_uqi_sum", default=tensor(0.0), dist_reduce_fx="sum")
-        self.add_state("preds_uqi_numel", default=tensor(0), dist_reduce_fx="sum")
+        # One entry per update: the per-band sums of the two UQI maps and their element counts. Updates can have
+        # different image sizes, so these small 1-D tensors are gathered across processes instead of the images.
+        # List states also let a process that received no data take part in the sync.
+        self.add_state("ms_uqi_sum", default=[], dist_reduce_fx="cat")
+        self.add_state("ms_uqi_numel", default=[], dist_reduce_fx="cat")
+        self.add_state("preds_uqi_sum", default=[], dist_reduce_fx="cat")
+        self.add_state("preds_uqi_numel", default=[], dist_reduce_fx="cat")
 
     def update(self, preds: Tensor, target: dict[str, Tensor]) -> None:
         """Update state with preds and target.
@@ -152,16 +154,21 @@ class SpatialDistortionIndex(Metric):
         pan_lr = target.get("pan_lr")
         preds, ms, pan, pan_lr = _spatial_distortion_index_update(preds, ms, pan, pan_lr)
         m1, m2 = _spatial_distortion_index_uqi_maps(preds, ms, pan, pan_lr, self.window_size)
-        self.ms_uqi_sum = self.ms_uqi_sum + m1.sum(dim=-1)
-        self.ms_uqi_numel += m1.shape[-1]
-        self.preds_uqi_sum = self.preds_uqi_sum + m2.sum(dim=-1)
-        self.preds_uqi_numel += m2.shape[-1]
+        self.ms_uqi_sum.append(m1.sum(dim=-1))
+        self.ms_uqi_numel.append(tensor([m1.shape[-1]], dtype=m1.dtype, device=m1.device))
+        self.preds_uqi_sum.append(m2.sum(dim=-1))
+        self.preds_uqi_numel.append(tensor([m2.shape[-1]], dtype=m2.dtype, device=m2.device))
 
     def compute(self) -> Tensor:
         """Compute and returns spatial distortion index."""
+        ms_numel = dim_zero_cat(self.ms_uqi_numel)
+        preds_numel = dim_zero_cat(self.preds_uqi_numel)
+        # Every update added one sum per band, so the concatenated sums reshape to (updates, bands).
+        ms_sum = dim_zero_cat(self.ms_uqi_sum).reshape(len(ms_numel), -1).sum(dim=0)
+        preds_sum = dim_zero_cat(self.preds_uqi_sum).reshape(len(preds_numel), -1).sum(dim=0)
         return _spatial_distortion_index_reduce(
-            self.ms_uqi_sum / self.ms_uqi_numel,
-            self.preds_uqi_sum / self.preds_uqi_numel,
+            ms_sum / ms_numel.sum(),
+            preds_sum / preds_numel.sum(),
             self.norm_order,
             self.reduction,
         )
