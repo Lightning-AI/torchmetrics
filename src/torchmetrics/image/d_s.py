@@ -13,10 +13,9 @@
 # limitations under the License.
 
 from collections.abc import Sequence
-from typing import Any, List, Optional, Union
+from typing import Any, Optional, Union
 
-import torch
-from torch import Tensor
+from torch import Tensor, tensor
 from typing_extensions import Literal
 
 from torchmetrics.functional.image.d_s import (
@@ -25,7 +24,6 @@ from torchmetrics.functional.image.d_s import (
     _spatial_distortion_index_uqi_maps,
 )
 from torchmetrics.metric import Metric
-from torchmetrics.utilities import rank_zero_warn
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE, _TORCHVISION_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
 
@@ -98,10 +96,10 @@ class SpatialDistortionIndex(Metric):
     plot_lower_bound: float = 0.0
     plot_upper_bound: float = 1.0
 
-    preds: List[Tensor]
-    ms: List[Tensor]
-    pan: List[Tensor]
-    pan_lr: List[Tensor]
+    ms_uqi_sum: Tensor
+    ms_uqi_numel: Tensor
+    preds_uqi_sum: Tensor
+    preds_uqi_numel: Tensor
 
     def __init__(
         self,
@@ -111,11 +109,6 @@ class SpatialDistortionIndex(Metric):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        rank_zero_warn(
-            "Metric `SpatialDistortionIndex` will save all targets and"
-            " predictions in buffer. For large datasets this may lead"
-            " to large memory footprint."
-        )
 
         if not isinstance(norm_order, int) or norm_order <= 0:
             raise ValueError(f"Expected `norm_order` to be a positive integer. Got norm_order: {norm_order}.")
@@ -127,10 +120,12 @@ class SpatialDistortionIndex(Metric):
         if reduction not in allowed_reductions:
             raise ValueError(f"Expected argument `reduction` be one of {allowed_reductions} but got {reduction}")
         self.reduction = reduction
-        self.add_state("preds", default=[], dist_reduce_fx="cat")
-        self.add_state("ms", default=[], dist_reduce_fx="cat")
-        self.add_state("pan", default=[], dist_reduce_fx="cat")
-        self.add_state("pan_lr", default=[], dist_reduce_fx="cat")
+        # Per-band sums of the two UQI maps and their element counts. Updates can have different image sizes, so
+        # these are summed across processes instead of concatenating the images.
+        self.add_state("ms_uqi_sum", default=tensor(0.0), dist_reduce_fx="sum")
+        self.add_state("ms_uqi_numel", default=tensor(0), dist_reduce_fx="sum")
+        self.add_state("preds_uqi_sum", default=tensor(0.0), dist_reduce_fx="sum")
+        self.add_state("preds_uqi_numel", default=tensor(0), dist_reduce_fx="sum")
 
     def update(self, preds: Tensor, target: dict[str, Tensor]) -> None:
         """Update state with preds and target.
@@ -156,30 +151,20 @@ class SpatialDistortionIndex(Metric):
         pan = target["pan"]
         pan_lr = target.get("pan_lr")
         preds, ms, pan, pan_lr = _spatial_distortion_index_update(preds, ms, pan, pan_lr)
-        self.preds.append(preds)
-        self.ms.append(target["ms"])
-        self.pan.append(target["pan"])
-        if "pan_lr" in target:
-            self.pan_lr.append(target["pan_lr"])
+        m1, m2 = _spatial_distortion_index_uqi_maps(preds, ms, pan, pan_lr, self.window_size)
+        self.ms_uqi_sum = self.ms_uqi_sum + m1.sum(dim=-1)
+        self.ms_uqi_numel += m1.shape[-1]
+        self.preds_uqi_sum = self.preds_uqi_sum + m2.sum(dim=-1)
+        self.preds_uqi_numel += m2.shape[-1]
 
     def compute(self) -> Tensor:
         """Compute and returns spatial distortion index."""
-        preds = self.preds if isinstance(self.preds, list) else [self.preds]
-        ms = self.ms if isinstance(self.ms, list) else [self.ms]
-        pan = self.pan if isinstance(self.pan, list) else [self.pan]
-        pan_lr: list[Optional[Tensor]]
-        if isinstance(self.pan_lr, Tensor):
-            pan_lr = [self.pan_lr]
-        else:
-            pan_lr = list(self.pan_lr) if len(self.pan_lr) > 0 else [None] * len(preds)
-        # Updates may have different spatial sizes, so build the UQI maps per update and average them together.
-        maps = [
-            _spatial_distortion_index_uqi_maps(p, m, pa, pl, self.window_size)
-            for p, m, pa, pl in zip(preds, ms, pan, pan_lr)
-        ]
-        m1 = torch.cat([m[0] for m in maps], dim=-1)
-        m2 = torch.cat([m[1] for m in maps], dim=-1)
-        return _spatial_distortion_index_reduce(m1, m2, self.norm_order, self.reduction)
+        return _spatial_distortion_index_reduce(
+            self.ms_uqi_sum / self.ms_uqi_numel,
+            self.preds_uqi_sum / self.preds_uqi_numel,
+            self.norm_order,
+            self.reduction,
+        )
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None

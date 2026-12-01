@@ -181,8 +181,8 @@ def _spatial_distortion_index_reduce(
     norm_order: int = 1,
     reduction: Literal["elementwise_mean", "sum", "none"] = "elementwise_mean",
 ) -> Tensor:
-    """Reduce per-band UQI maps from ``_spatial_distortion_index_uqi_maps`` to the Spatial Distortion Index."""
-    diff = (m1.mean(dim=-1) - m2.mean(dim=-1)).abs() ** norm_order
+    """Reduce the per-band means of the two UQI maps (shape ``(C,)`` each) to the Spatial Distortion Index."""
+    diff = (m1 - m2).abs() ** norm_order
     return reduce(diff, reduction) ** (1 / norm_order)
 
 
@@ -228,7 +228,7 @@ def _spatial_distortion_index_compute(
 
     """
     m1, m2 = _spatial_distortion_index_uqi_maps(preds, ms, pan, pan_lr, window_size)
-    return _spatial_distortion_index_reduce(m1, m2, norm_order, reduction)
+    return _spatial_distortion_index_reduce(m1.mean(dim=-1), m2.mean(dim=-1), norm_order, reduction)
 
 
 def spatial_distortion_index(

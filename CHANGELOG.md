@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed `SpatialDistortionIndex` failing in `compute` when updates have different image sizes ([#3685](https://github.com/Lightning-AI/torchmetrics/issues/3685))
+- Fixed `SpatialDistortionIndex` failing in `compute` when updates have different image sizes, also across processes; it no longer keeps every image in memory ([#3685](https://github.com/Lightning-AI/torchmetrics/issues/3685))
 
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
