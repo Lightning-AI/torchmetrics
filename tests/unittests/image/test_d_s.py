@@ -25,8 +25,8 @@ from torch import Tensor
 from torchmetrics.functional.image.d_s import spatial_distortion_index
 from torchmetrics.functional.image.uqi import universal_image_quality_index
 from torchmetrics.image.d_s import SpatialDistortionIndex
-from unittests import BATCH_SIZE, NUM_BATCHES
-from unittests._helpers import seed_all
+from unittests import BATCH_SIZE, NUM_BATCHES, NUM_PROCESSES, USE_PYTEST_POOL
+from unittests._helpers import _IS_WINDOWS, seed_all
 from unittests._helpers.testers import MetricTester
 
 pytestmark = pytest.mark.slow
@@ -431,13 +431,58 @@ def test_d_s_invalid_type(ms, pan, pan_lr, match):
         spatial_distortion_index(preds_t, ms, pan, pan_lr, norm_order=1, window_size=7)
 
 
+# (N, H, W, scale) of ``ms``; ``preds`` and ``pan`` are ``scale`` times larger.
+_MIXED_SIZE_UPDATES = [(1, 12, 14, 2), (2, 15, 13, 3)]
+
+
+def _mixed_size_update(n: int, h: int, w: int, scale: int, seed: int) -> tuple[Tensor, dict[str, Tensor]]:
+    gen = torch.Generator().manual_seed(seed)
+    ms = torch.rand(n, 2, h, w, generator=gen)
+    preds = torch.rand(n, 2, h * scale, w * scale, generator=gen)
+    pan = torch.rand(n, 2, h * scale, w * scale, generator=gen)
+    pan_lr = torch.rand(n, 2, h, w, generator=gen)
+    return preds, {"ms": ms, "pan": pan, "pan_lr": pan_lr}
+
+
+def _mixed_size_reference(updates: list[tuple[Tensor, dict[str, Tensor]]]) -> Tensor:
+    """D_s with ``reduction="none"`` and ``norm_order=1``, pooling the UQI maps of all updates per band."""
+    result = []
+    for band in range(2):
+        m1 = torch.cat([
+            universal_image_quality_index(t["ms"][:, [band]], t["pan_lr"][:, [band]], reduction="none").flatten()
+            for _, t in updates
+        ])
+        m2 = torch.cat([
+            universal_image_quality_index(p[:, [band]], t["pan"][:, [band]], reduction="none").flatten()
+            for p, t in updates
+        ])
+        result.append((m1.mean() - m2.mean()).abs())
+    return torch.stack(result)
+
+
 def test_d_s_updates_with_different_image_sizes():
-    """Test that updates with different spatial sizes can be computed together (issue #3685)."""
-    gen = torch.Generator().manual_seed(847)
+    """Updates with different spatial sizes are combined by pooling their UQI maps."""
+    updates = [_mixed_size_update(*sizes, seed=113 + i) for i, sizes in enumerate(_MIXED_SIZE_UPDATES)]
     metric = SpatialDistortionIndex(reduction="none")
-    for n, h, w, scale in [(1, 12, 14, 2), (2, 15, 13, 3)]:
-        ms = torch.rand(n, 2, h, w, generator=gen)
-        preds = torch.rand(n, 2, h * scale, w * scale, generator=gen)
-        metric.update(preds, {"ms": ms, "pan": preds, "pan_lr": ms})
-    result = metric.compute()
-    torch.testing.assert_close(result, torch.zeros_like(result), atol=1e-6, rtol=0)
+    for preds, target in updates:
+        metric.update(preds, target)
+    expected = _mixed_size_reference(updates)
+    assert (expected > 0).all()
+    torch.testing.assert_close(metric.compute(), expected)
+
+
+def _test_d_s_ddp_different_image_sizes(rank: int) -> None:
+    updates = [_mixed_size_update(*sizes, seed=113 + i) for i, sizes in enumerate(_MIXED_SIZE_UPDATES)]
+    metric = SpatialDistortionIndex(reduction="none")
+    preds, target = updates[rank]
+    metric.update(preds, target)
+    torch.testing.assert_close(metric.compute(), _mixed_size_reference(updates))
+
+
+@pytest.mark.DDP
+@pytest.mark.skipif(_IS_WINDOWS, reason="DDP not available on windows")
+@pytest.mark.skipif(not USE_PYTEST_POOL, reason="DDP pool is not available.")
+@pytest.mark.skipif(len(_MIXED_SIZE_UPDATES) != NUM_PROCESSES, reason="one update per process")
+def test_d_s_ddp_updates_with_different_image_sizes():
+    """Each process sees images of a different size; syncing must not concatenate the images."""
+    pytest.pool.map(_test_d_s_ddp_different_image_sizes, range(NUM_PROCESSES))
