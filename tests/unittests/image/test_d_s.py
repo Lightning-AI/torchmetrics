@@ -486,3 +486,36 @@ def _test_d_s_ddp_different_image_sizes(rank: int) -> None:
 def test_d_s_ddp_updates_with_different_image_sizes():
     """Each process sees images of a different size; syncing must not concatenate the images."""
     pytest.pool.map(_test_d_s_ddp_different_image_sizes, range(NUM_PROCESSES))
+
+
+def _test_d_s_ddp_process_without_updates(rank: int) -> None:
+    update = _mixed_size_update(*_MIXED_SIZE_UPDATES[0], seed=113)
+    metric = SpatialDistortionIndex(reduction="none")
+    if rank == 0:
+        metric.update(*update)
+    torch.testing.assert_close(metric.compute(), _mixed_size_reference([update]))
+
+
+@pytest.mark.DDP
+@pytest.mark.skipif(_IS_WINDOWS, reason="DDP not available on windows")
+@pytest.mark.skipif(not USE_PYTEST_POOL, reason="DDP pool is not available.")
+@pytest.mark.timeout(120)
+def test_d_s_ddp_process_without_updates():
+    """A process that never calls ``update`` still syncs with the others."""
+    pytest.pool.map(_test_d_s_ddp_process_without_updates, range(NUM_PROCESSES))
+
+
+def test_d_s_half_precision_large_images():
+    """Summing many float16 UQI values near 1 must not overflow (the per-band means stay in float32)."""
+    gen = torch.Generator().manual_seed(0)
+    ms = torch.rand(1, 2, 150, 150, generator=gen)
+    pan_lr = ms + 0.001 * torch.rand(1, 2, 150, 150, generator=gen)
+    preds = torch.rand(1, 2, 300, 300, generator=gen)
+    pan = preds + 0.001 * torch.rand(1, 2, 300, 300, generator=gen)
+    results = []
+    for dtype in (torch.float32, torch.float16):
+        metric = SpatialDistortionIndex(reduction="none")
+        metric.update(preds.to(dtype), {"ms": ms.to(dtype), "pan": pan.to(dtype), "pan_lr": pan_lr.to(dtype)})
+        results.append(metric.compute())
+    assert torch.isfinite(results[1]).all()
+    torch.testing.assert_close(results[1].float(), results[0], atol=1e-2, rtol=0)
