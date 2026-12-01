@@ -146,8 +146,11 @@ def signal_distortion_ratio(
     """
     _check_same_shape(preds, target)
 
-    # use double precision
+    # use double precision, which MPS does not support, so compute on the CPU there
     preds_dtype = preds.dtype
+    preds_device = preds.device
+    if preds_device.type == "mps":
+        preds, target = preds.cpu(), target.cpu()
     preds = preds.double()
     target = target.double()
 
@@ -193,8 +196,8 @@ def signal_distortion_ratio(
     val = 10.0 * torch.log10(ratio)
 
     if preds_dtype == torch.float64:
-        return val
-    return val.float()
+        return val.to(preds_device)
+    return val.float().to(preds_device)
 
 
 def scale_invariant_signal_distortion_ratio(preds: Tensor, target: Tensor, zero_mean: bool = False) -> Tensor:
