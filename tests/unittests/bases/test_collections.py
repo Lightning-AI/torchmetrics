@@ -21,6 +21,7 @@ import torch
 from torchmetrics import ClasswiseWrapper, Metric, MetricCollection
 from torchmetrics.classification import (
     BinaryAccuracy,
+    BinaryAUROC,
     MulticlassAccuracy,
     MulticlassAUROC,
     MulticlassAveragePrecision,
@@ -595,6 +596,16 @@ class TestComputeGroups:
             [
                 (torch.tensor([1, 2, 2, 1]), torch.tensor([1, 2, 1, 1])),
                 (torch.tensor([1, 1, 1, 1]), torch.tensor([0, 0, 0, 1])),
+            ],
+        ),
+        (
+            {
+                "auroc_02": BinaryAUROC(thresholds=[0.0, 0.2, 1.0]),
+                "auroc_08": BinaryAUROC(thresholds=[0.0, 0.8, 1.0]),
+            },
+            [
+                (torch.tensor([0.1, 0.9]), torch.tensor([0, 1])),
+                (torch.tensor([0.5, 0.3, 0.9]), torch.tensor([0, 1, 1])),
             ],
         ),
     ],

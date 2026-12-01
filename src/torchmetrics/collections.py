@@ -321,6 +321,13 @@ class MetricCollection(ModuleDict):
         hp2 = {k: v for k, v in vars(metric2).items() if not k.startswith("_") and isinstance(v, hp_types)}
         if any(hp1[k] != hp2[k] for k in (hp1.keys() & hp2.keys()) - compute_only):
             return False
+        # tensor hyperparameters registered as buffers (e.g. ``thresholds`` of binned curve metrics)
+        for key in metric1._buffers.keys() & metric2._buffers.keys():
+            buf1, buf2 = metric1._buffers[key], metric2._buffers[key]
+            if (buf1 is None) != (buf2 is None):
+                return False
+            if buf1 is not None and not (buf1.shape == buf2.shape and torch.equal(buf1, buf2.to(buf1))):
+                return False
 
         for key in metric1._defaults:
             state1 = getattr(metric1, key)
