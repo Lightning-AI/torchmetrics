@@ -138,3 +138,34 @@ def test_inf_case():
     metric = KLDivergence()
     metric.update(torch.tensor([[0.3, 0.3, 0.4]]), torch.tensor([[0.5, 0.5, 0]]))
     assert not torch.isfinite(metric.compute())
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_zero_probability_log_prob(dtype):
+    """When p has log(0) = -inf in log_prob=True mode, score and gradients should be finite."""
+    p = torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.5, 0.5]], dtype=dtype)
+    q = torch.tensor([[0.5, 0.25, 0.25], [0.0, 0.5, 0.5]], dtype=dtype)
+    expected = kl_divergence(p, q, log_prob=False)
+
+    log_p = p.log().requires_grad_(True)
+    log_q = q.log().requires_grad_(True)
+    res = kl_divergence(log_p, log_q, log_prob=True)
+    torch.testing.assert_close(res, expected)
+    res.backward()
+    assert log_p.grad is not None
+    assert log_q.grad is not None
+    assert torch.isfinite(log_p.grad).all()
+    assert torch.isfinite(log_q.grad).all()
+
+    metric = KLDivergence(log_prob=True)
+    m_log_p = p.log().requires_grad_(True)
+    m_log_q = q.log().requires_grad_(True)
+    m_res = metric(m_log_p, m_log_q)
+    torch.testing.assert_close(m_res, expected)
+    m_res.backward()
+    assert m_log_p.grad is not None
+    assert m_log_q.grad is not None
+    assert torch.isfinite(m_log_p.grad).all()
+    assert torch.isfinite(m_log_q.grad).all()
+    torch.testing.assert_close(m_log_p.grad, log_p.grad)
+    torch.testing.assert_close(m_log_q.grad, log_q.grad)
