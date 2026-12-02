@@ -231,6 +231,19 @@ class TestMulticlassHingeLoss(MetricTester):
         )
 
 
+def test_multiclass_hinge_loss_all_ignored_batch() -> None:
+    """An update with only ignored targets leaves the loss and sample count unchanged."""
+    preds = torch.tensor([[0.5, 0.25, 0.25], [0.25, 0.5, 0.25], [0.125, 0.25, 0.625]])
+    target = torch.tensor([-1, -1, 2])
+    expected = torch.tensor(0.625)  # 1 - (0.625 - 0.25) for the only valid target.
+
+    metric = MulticlassHingeLoss(num_classes=3, ignore_index=-1)
+    metric.update(preds[:2], target[:2])
+    metric.update(preds[2:], target[2:])
+    torch.testing.assert_close(metric.compute(), expected)
+    torch.testing.assert_close(multiclass_hinge_loss(preds, target, num_classes=3, ignore_index=-1), expected)
+
+
 @pytest.mark.parametrize(
     ("metric", "kwargs"),
     [
