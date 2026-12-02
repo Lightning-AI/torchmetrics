@@ -94,7 +94,7 @@ def _jaccard_index_reduce(
             weights[ignore_index] = 0.0
         if not multilabel:
             weights[confmat.sum(1) + confmat.sum(0) == 0] = 0.0
-    return ((weights * jaccard) / weights.sum()).sum()
+    return _safe_divide((weights * jaccard).sum(), weights.sum(), zero_division=zero_division)
 
 
 def binary_jaccard_index(
