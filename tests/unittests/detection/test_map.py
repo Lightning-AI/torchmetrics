@@ -118,6 +118,37 @@ def test_tm_to_coco(tmpdir, iou_type, backend):
         assert sample_found, "target not found"
 
 
+@pytest.mark.skipif(
+    not _PYCOCOTOOLS_AVAILABLE, reason="test requires that torchvision=>0.8.0 and pycocotools is installed"
+)
+@pytest.mark.parametrize("average", ["macro", "micro"])
+@pytest.mark.parametrize("backend", ["pycocotools", "faster_coco_eval"])
+def test_tm_to_coco_categories(tmpdir, average, backend):
+    """Test that the files written by `tm_to_coco` list all categories and can be evaluated with pycocotools."""
+    _skip_if_faster_coco_eval_missing(backend)
+    preds, target = _coco_bbox_input
+    metric = MeanAveragePrecision(iou_type="bbox", backend=backend, box_format="xywh", average=average)
+    for bp, bt in zip(preds, target):
+        metric.update(bp, bt)
+    metric.tm_to_coco(f"{tmpdir}/tm_map_input")
+
+    with open(f"{tmpdir}/tm_map_input_target.json") as f:
+        target_dataset = json.load(f)
+    labels = torch.cat([sample["labels"] for batch in preds + target for sample in batch]).unique().tolist()
+    assert [cat["id"] for cat in target_dataset["categories"]] == labels
+
+    # the written inputs are not changed by the average argument, so they should give the macro averaged result
+    with contextlib.redirect_stdout(io.StringIO()):
+        gt = COCO(f"{tmpdir}/tm_map_input_target.json")
+        dt = gt.loadRes(f"{tmpdir}/tm_map_input_preds.json")
+        coco_eval = COCOeval(gt, dt, "bbox")
+        coco_eval.evaluate()
+        coco_eval.accumulate()
+        coco_eval.summarize()
+    res = _compare_against_coco_fn([], [], iou_type="bbox", class_metrics=False)
+    assert torch.allclose(torch.tensor(coco_eval.stats[0], dtype=torch.float32), res["map"], atol=1e-2)
+
+
 def _compare_against_coco_fn(preds, target, iou_type, iou_thresholds=None, rec_thresholds=None, class_metrics=True):
     """Taken from https://github.com/cocodataset/cocoapi/blob/master/PythonAPI/pycocoEvalDemo.ipynb."""
     with contextlib.redirect_stdout(io.StringIO()):
