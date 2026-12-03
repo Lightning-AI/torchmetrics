@@ -743,8 +743,9 @@ def _calculate_map_with_coco(
                 # if class mode is enabled, evaluate metrics per class
                 if class_metrics:
                     # regardless of average method, reinitialize dataset to get rid of internal state which can
-                    # lead to wrong results when evaluating per class
-                    coco_preds, coco_target = coco_backend._get_coco_datasets(
+                    # lead to wrong results when evaluating per class. The new datasets are kept separate, because
+                    # the remaining iou types still need the ones built with the requested average method
+                    coco_preds_cls, coco_target_cls = coco_backend._get_coco_datasets(
                         groundtruth_labels,
                         groundtruth_box,
                         groundtruth_mask,
@@ -757,7 +758,7 @@ def _calculate_map_with_coco(
                         iou_type,
                         average="macro",
                     )
-                    coco_eval = coco_backend.cocoeval(coco_target, coco_preds, iouType=i_type)  # type: ignore[operator]
+                    coco_eval = coco_backend.cocoeval(coco_target_cls, coco_preds_cls, iouType=i_type)  # type: ignore[operator]
                     coco_eval.params.iouThrs = np.array(iou_thresholds, dtype=np.float64)
                     coco_eval.params.recThrs = np.array(rec_thresholds, dtype=np.float64)
                     coco_eval.params.maxDets = max_detection_thresholds
