@@ -16,6 +16,7 @@ import torch
 from torch import Tensor
 
 from torchmetrics.functional.regression.utils import _check_data_shape_to_num_outputs
+from torchmetrics.utilities import rank_zero_warn
 from torchmetrics.utilities.checks import _check_same_shape
 
 
@@ -62,20 +63,22 @@ def _spearman_corrcoef_update(preds: Tensor, target: Tensor, num_outputs: int) -
     return preds, target
 
 
-def _spearman_corrcoef_compute(preds: Tensor, target: Tensor, eps: float = 1e-6) -> Tensor:
+def _spearman_corrcoef_compute(preds: Tensor, target: Tensor) -> Tensor:
     """Compute Spearman Correlation Coefficient.
 
     Args:
         preds: Predicted tensor
         target: Ground truth tensor
-        eps: Avoids ``ZeroDivisionError``.
+
+    Returns ``nan`` (with a warning) for each output where ``preds`` or ``target`` is constant, since the
+    coefficient is undefined there.
 
     Example:
         >>> target = torch.tensor([3, -0.5, 2, 7])
         >>> preds = torch.tensor([2.5, 0.0, 2, 8])
         >>> preds, target = _spearman_corrcoef_update(preds, target, num_outputs=1)
         >>> _spearman_corrcoef_compute(preds, target)
-        tensor(1.0000)
+        tensor(1.)
 
     """
     if preds.ndim == 1:
@@ -92,8 +95,18 @@ def _spearman_corrcoef_compute(preds: Tensor, target: Tensor, eps: float = 1e-6)
     preds_std = torch.sqrt((preds_diff * preds_diff).mean(0))
     target_std = torch.sqrt((target_diff * target_diff).mean(0))
 
-    corrcoef = cov / (preds_std * target_std + eps)
-    return torch.clamp(corrcoef, -1.0, 1.0)
+    # Ranks of a constant input are all equal, so the coefficient is undefined. Match pearson_corrcoef and
+    # return nan instead of dividing by a zero standard deviation.
+    constant = (preds.amax(0) == preds.amin(0)) | (target.amax(0) == target.amin(0))
+    if constant.any():
+        rank_zero_warn(
+            "The variance of predictions or target is zero, so the Spearman correlation coefficient is undefined."
+            " Setting the correlation coefficient to nan.",
+            UserWarning,
+        )
+    corrcoef = cov / torch.where(constant, torch.ones_like(cov), preds_std * target_std)
+    corrcoef = torch.clamp(corrcoef, -1.0, 1.0)
+    return torch.where(constant, torch.full_like(corrcoef, float("nan")), corrcoef)
 
 
 def spearman_corrcoef(preds: Tensor, target: Tensor) -> Tensor:
@@ -114,14 +127,14 @@ def spearman_corrcoef(preds: Tensor, target: Tensor) -> Tensor:
         >>> target = torch.tensor([3, -0.5, 2, 7])
         >>> preds = torch.tensor([2.5, 0.0, 2, 8])
         >>> spearman_corrcoef(preds, target)
-        tensor(1.0000)
+        tensor(1.)
 
     Example (multi output regression):
         >>> from torchmetrics.functional.regression import spearman_corrcoef
         >>> target = torch.tensor([[3, -0.5], [2, 7]])
         >>> preds = torch.tensor([[2.5, 0.0], [2, 8]])
         >>> spearman_corrcoef(preds, target)
-        tensor([1.0000, 1.0000])
+        tensor([1., 1.])
 
     """
     preds, target = _spearman_corrcoef_update(preds, target, num_outputs=1 if preds.ndim == 1 else preds.shape[-1])
