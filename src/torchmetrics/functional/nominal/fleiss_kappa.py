@@ -50,6 +50,7 @@ def _fleiss_kappa_compute(counts: Tensor) -> Tensor:
         counts: counts matrix of shape [n_samples, n_categories]
 
     """
+    counts = counts.to(torch.float32 if counts.device.type == "mps" else torch.float64)
     total = counts.shape[0]
     num_raters = counts.sum(1).max()
 
@@ -57,7 +58,7 @@ def _fleiss_kappa_compute(counts: Tensor) -> Tensor:
     p_j = _safe_divide((counts**2).sum(dim=1) - num_raters, num_raters * (num_raters - 1), zero_division="nan")
     p_bar = p_j.mean()
     pe_bar = (p_i**2).sum()
-    return _safe_divide(p_bar - pe_bar, 1 - pe_bar)
+    return _safe_divide(p_bar - pe_bar, 1 - pe_bar).to(torch.get_default_dtype())
 
 
 def fleiss_kappa(ratings: Tensor, mode: Literal["counts", "probs"] = "counts") -> Tensor:
