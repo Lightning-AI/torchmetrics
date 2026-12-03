@@ -64,18 +64,14 @@ def adjusted_mutual_info_score(
         torch.stack([calculate_entropy(preds), calculate_entropy(target)]), average_method
     )
     denominator = normalizer - expected_mutual_info
-    if denominator < 0:
-        denominator = torch.min(torch.tensor([denominator, -torch.finfo(denominator.dtype).eps]))
-    else:
-        denominator = torch.max(torch.tensor([denominator, torch.finfo(denominator.dtype).eps]))
+    eps = torch.finfo(denominator.dtype).eps
+    # torch.clamp keeps the result on the input device
+    denominator = torch.clamp(denominator, max=-eps) if denominator < 0 else torch.clamp(denominator, min=eps)
 
     # Clamp the numerator the same way, so that a perfect match whose expected mutual information equals
     # the maximum (e.g. two relabeled all-singleton partitions) gives eps / eps = 1 instead of 0 / eps = 0.
     numerator = mutual_info - expected_mutual_info
-    if numerator < 0:
-        numerator = torch.min(torch.tensor([numerator, -torch.finfo(numerator.dtype).eps]))
-    else:
-        numerator = torch.max(torch.tensor([numerator, torch.finfo(numerator.dtype).eps]))
+    numerator = torch.clamp(numerator, max=-eps) if numerator < 0 else torch.clamp(numerator, min=eps)
 
     return numerator / denominator
 
