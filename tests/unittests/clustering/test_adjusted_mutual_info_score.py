@@ -78,6 +78,29 @@ def test_adjusted_mutual_info_score_functional_single_cluster(average_method):
 
 
 @pytest.mark.parametrize("average_method", ["min", "geometric", "arithmetic", "max"])
+@pytest.mark.parametrize(
+    ("preds", "target"),
+    [
+        pytest.param([], [], id="empty"),
+        pytest.param([0, 0, 0], [1, 1, 1], id="one-cluster"),
+        pytest.param([3], [4], id="single-sample"),
+        pytest.param([0, 1, 2], [5, 6, 7], id="relabeled-singletons"),
+        pytest.param([0, 0, 1, 1, 2], [5, 5, 7, 7, 9], id="relabeled-partition"),
+    ],
+)
+def test_adjusted_mutual_info_score_functional_perfect_match_limit_cases(preds, target, average_method):
+    """Check that identical partitions score 1, matching scikit-learn, including its limit cases."""
+    preds, target = torch.tensor(preds, dtype=torch.long), torch.tensor(target, dtype=torch.long)
+    expected = sklearn_ami(target.numpy(), preds.numpy(), average_method=average_method)
+    assert expected == pytest.approx(1.0)
+    assert torch.allclose(
+        adjusted_mutual_info_score(preds, target, average_method),
+        torch.tensor(expected, dtype=torch.float32),
+        atol=ATOL,
+    )
+
+
+@pytest.mark.parametrize("average_method", ["min", "geometric", "arithmetic", "max"])
 def test_adjusted_mutual_info_score_functional_raises_invalid_task(average_method):
     """Check that metric rejects continuous-valued inputs."""
     preds, target = _float_inputs_extrinsic
