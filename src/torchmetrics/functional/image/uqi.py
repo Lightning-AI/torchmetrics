@@ -91,8 +91,9 @@ def _uqi_compute(
     pad_h = (kernel_size[0] - 1) // 2
     pad_w = (kernel_size[1] - 1) // 2
 
-    preds = nn.functional.pad(preds, (pad_h, pad_h, pad_w, pad_w), mode="reflect")
-    target = nn.functional.pad(target, (pad_h, pad_h, pad_w, pad_w), mode="reflect")
+    # the padding of the last dimension comes first, i.e. (left, right, top, bottom)
+    preds = nn.functional.pad(preds, (pad_w, pad_w, pad_h, pad_h), mode="reflect")
+    target = nn.functional.pad(target, (pad_w, pad_w, pad_h, pad_h), mode="reflect")
 
     input_list = torch.cat((preds, target, preds * preds, target * target, preds * target))  # (5 * B, C, H, W)
     outputs = nn.functional.conv2d(input_list, kernel, groups=channel)
@@ -111,7 +112,7 @@ def _uqi_compute(
     lower = sigma_pred_sq + sigma_target_sq
     eps = torch.finfo(sigma_pred_sq.dtype).eps
     uqi_idx = ((2 * mu_pred_target) * upper) / ((mu_pred_sq + mu_target_sq) * lower + eps)
-    uqi_idx = uqi_idx[..., pad_h:-pad_h, pad_w:-pad_w]
+    uqi_idx = uqi_idx[..., pad_h : uqi_idx.shape[-2] - pad_h, pad_w : uqi_idx.shape[-1] - pad_w]
 
     return reduce(uqi_idx, reduction)
 
