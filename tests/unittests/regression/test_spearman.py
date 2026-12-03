@@ -84,6 +84,34 @@ def test_a_large_tie_keeps_a_positive_correlation() -> None:
     assert abs(float(score) - expected) < 1e-5
 
 
+@pytest.mark.parametrize("constant_arg", ["preds", "target"])
+def test_constant_input_returns_nan(constant_arg) -> None:
+    """The coefficient is undefined for a constant input, as in scipy and ``pearson_corrcoef``."""
+    varying = torch.tensor([1.0, 2.0, 3.0, 4.0])
+    constant = torch.full((4,), 5.0)
+    preds, target = (constant, varying) if constant_arg == "preds" else (varying, constant)
+    with pytest.warns(UserWarning, match="Spearman correlation coefficient is undefined"):
+        assert torch.isnan(spearman_corrcoef(preds, target))
+
+
+def test_constant_output_is_nan_only_for_that_output() -> None:
+    """With several outputs, only the constant column becomes nan."""
+    preds = torch.tensor([[1.0, 1.0], [2.0, 1.0], [3.0, 1.0]])
+    target = torch.tensor([[1.0, 2.0], [2.0, 3.0], [3.0, 4.0]])
+    with pytest.warns(UserWarning, match="Spearman correlation coefficient is undefined"):
+        score = SpearmanCorrCoef(num_outputs=2)(preds, target)
+    assert score[0] == 1.0
+    assert torch.isnan(score[1])
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_perfect_rank_correlation_is_exactly_one(dtype, sign) -> None:
+    """Short inputs used to give 0.999996 because of a fixed eps in the denominator."""
+    preds = torch.tensor([1.0, 2.0], dtype=dtype)
+    assert spearman_corrcoef(preds, sign * preds + 2) == sign
+
+
 def _reference_scipy_spearman(preds, target):
     if preds.ndim == 2:
         return [spearmanr(t.numpy(), p.numpy())[0] for t, p in zip(target.T, preds.T)]
