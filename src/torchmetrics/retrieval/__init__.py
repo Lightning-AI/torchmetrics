@@ -15,7 +15,7 @@ from torchmetrics.retrieval.auroc import RetrievalAUROC
 from torchmetrics.retrieval.average_precision import RetrievalMAP
 from torchmetrics.retrieval.fall_out import RetrievalFallOut
 from torchmetrics.retrieval.hit_rate import RetrievalHitRate
-from torchmetrics.retrieval.ndcg import RetrievalNormalizedDCG
+from torchmetrics.retrieval.ndcg import RetrievalNormalizedDCG, RetrievalSignedNormalizedDCG
 from torchmetrics.retrieval.precision import RetrievalPrecision
 from torchmetrics.retrieval.precision_recall_curve import RetrievalPrecisionRecallCurve, RetrievalRecallAtFixedPrecision
 from torchmetrics.retrieval.r_precision import RetrievalRPrecision
@@ -34,4 +34,5 @@ __all__ = [
     "RetrievalRPrecision",
     "RetrievalRecall",
     "RetrievalRecallAtFixedPrecision",
+    "RetrievalSignedNormalizedDCG",
 ]
