@@ -135,3 +135,31 @@ def test_error_on_different_shape():
     metric = ConcordanceCorrCoef(num_outputs=2)
     with pytest.raises(ValueError, match="Expected argument `num_outputs` to match the second dimension of input.*"):
         metric(torch.randn(100, 5), torch.randn(100, 5))
+
+
+@pytest.mark.parametrize("constant_arg", ["preds", "target"])
+def test_constant_input_gives_zero(constant_arg):
+    """A constant input has zero covariance with the other input, so the coefficient is 0, not nan."""
+    varying = torch.tensor([1.0, 2.0, 3.0, 4.0])
+    constant = torch.full((4,), 0.5)
+    preds, target = (constant, varying) if constant_arg == "preds" else (varying, constant)
+    assert concordance_corrcoef(preds, target) == 0.0
+    metric = ConcordanceCorrCoef()
+    for p, t in zip(preds.chunk(2), target.chunk(2)):
+        metric.update(p, t)
+    assert metric.compute() == 0.0
+
+
+def test_constant_output_gives_zero_only_for_that_output():
+    """With several outputs, only the output with a constant input is 0."""
+    preds = torch.tensor([[1.0, 0.5], [2.0, 0.5], [3.0, 0.5], [4.0, 0.5]])
+    target = torch.tensor([[1.5, 1.0], [2.0, 2.0], [3.5, 3.0], [4.0, 4.0]])
+    score = concordance_corrcoef(preds, target)
+    assert torch.allclose(score[0], concordance_corrcoef(preds[:, 0], target[:, 0]))
+    assert score[1] == 0.0
+
+
+def test_both_inputs_constant_and_equal_gives_nan():
+    """When both inputs are the same constant, every term is 0 and the coefficient is undefined."""
+    constant = torch.full((4,), 0.5)
+    assert torch.isnan(concordance_corrcoef(constant, constant))
