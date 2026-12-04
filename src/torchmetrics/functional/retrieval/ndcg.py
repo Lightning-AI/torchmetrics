@@ -111,3 +111,70 @@ def retrieval_normalized_dcg(preds: Tensor, target: Tensor, top_k: Optional[int]
     gain[~all_irrelevant] /= normalized_gain[~all_irrelevant]
 
     return gain.mean()
+
+
+def _signed_gain(target: Tensor, gamma: float) -> Tensor:
+    """Convert signed targets to gains: positives count ``1``, negatives count ``-gamma``, unlabeled count ``0``."""
+    return (target == 1).to(torch.float32) - gamma * (target == -1).to(torch.float32)
+
+
+def retrieval_signed_normalized_dcg(
+    preds: Tensor, target: Tensor, top_k: Optional[int] = None, gamma: float = 1.0
+) -> Tensor:
+    """Compute `Signed Normalized Discounted Cumulative Gain`_ (for information retrieval).
+
+    A signed variant of nDCG for data that contains explicit negative feedback (e.g. dislikes or low ratings),
+    as proposed in `Sign-aware Recommendation Needs Sign-aware Evaluation`_. ``preds`` and ``target`` should be
+    of the same shape and live on the same device. ``target`` must be either `bool` or `integers` with values in
+    ``{1, 0, -1}`` (positive, unlabeled, negative) and ``preds`` must be ``float``, otherwise an error is raised.
+
+    The discounted gain of a ranking is computed with gains of ``1`` for positives and ``-gamma`` for negatives,
+    and normalized by the ideal discounted gain of the positives only. The score is therefore at most ``1`` and
+    becomes negative when negatives are ranked high. Setting ``gamma=0`` reduces the metric to the standard nDCG
+    computed on the positives.
+
+    Args:
+        preds: estimated probabilities of each document to be relevant.
+        target: ground truth about each document relevance, with values in ``{1, 0, -1}``.
+        top_k: consider only the top k elements (default: ``None``, which considers them all)
+        gamma: weight of negative targets in the discounted gain (default: ``1.0``)
+
+    Return:
+        A single-value tensor with the signed nDCG of the predictions ``preds`` w.r.t. the labels ``target``.
+        Queries without positive targets return ``0.0``.
+
+    Raises:
+        ValueError:
+            If ``top_k`` parameter is not `None` or an integer larger than 0
+        ValueError:
+            If ``gamma`` parameter is not a non-negative number
+
+    Example:
+        >>> from torchmetrics.functional.retrieval import retrieval_signed_normalized_dcg
+        >>> preds = torch.tensor([.1, .2, .3, 4, 70])
+        >>> target = torch.tensor([1, 0, 0, 1, -1])
+        >>> retrieval_signed_normalized_dcg(preds, target)
+        tensor(0.0109)
+
+    """
+    preds, target = _check_retrieval_functional_inputs(preds, target, allow_non_binary_target=True)
+
+    top_k = preds.shape[-1] if top_k is None else top_k
+
+    if not (isinstance(top_k, int) and top_k > 0):
+        raise ValueError("`top_k` has to be a positive integer or None")
+
+    if not (isinstance(gamma, (int, float)) and not isinstance(gamma, bool) and gamma >= 0):
+        raise ValueError("`gamma` has to be a non-negative number")
+
+    gain = _dcg_sample_scores(_signed_gain(target, float(gamma)), preds, top_k, ignore_ties=False)
+
+    num_positives = int((target == 1).sum())
+    if num_positives == 0:
+        # undefined score, mirror the filtering of `retrieval_normalized_dcg`
+        return torch.zeros_like(gain)
+
+    discount = 1.0 / (torch.log2(torch.arange(target.shape[-1], device=target.device) + 2.0))
+    ideal_gain = discount[: min(num_positives, top_k)].sum()
+
+    return gain / ideal_gain

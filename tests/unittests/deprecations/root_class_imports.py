@@ -28,6 +28,7 @@ from torchmetrics import (
     RetrievalRecall,
     RetrievalRecallAtFixedPrecision,
     RetrievalRPrecision,
+    RetrievalSignedNormalizedDCG,
     RootMeanSquaredErrorUsingSlidingWindow,
     SacreBLEUScore,
     ScaleInvariantSignalDistortionRatio,
@@ -84,6 +85,7 @@ from torchmetrics.functional.audio import scale_invariant_signal_noise_ratio
         RetrievalRecall,
         RetrievalRecallAtFixedPrecision,
         RetrievalRPrecision,
+        RetrievalSignedNormalizedDCG,
         # Text
         BLEUScore,
         CharErrorRate,

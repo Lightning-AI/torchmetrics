@@ -126,6 +126,9 @@ from torchmetrics.functional.retrieval._deprecated import (
 from torchmetrics.functional.retrieval._deprecated import _retrieval_r_precision as retrieval_r_precision
 from torchmetrics.functional.retrieval._deprecated import _retrieval_recall as retrieval_recall
 from torchmetrics.functional.retrieval._deprecated import _retrieval_reciprocal_rank as retrieval_reciprocal_rank
+from torchmetrics.functional.retrieval._deprecated import (
+    _retrieval_signed_normalized_dcg as retrieval_signed_normalized_dcg,
+)
 from torchmetrics.functional.text._deprecated import _bleu_score as bleu_score
 from torchmetrics.functional.text._deprecated import _char_error_rate as char_error_rate
 from torchmetrics.functional.text._deprecated import _chrf_score as chrf_score
@@ -220,6 +223,7 @@ __all__ = [
     "retrieval_r_precision",
     "retrieval_recall",
     "retrieval_reciprocal_rank",
+    "retrieval_signed_normalized_dcg",
     "roc",
     "root_mean_squared_error_using_sliding_window",
     "rouge_score",

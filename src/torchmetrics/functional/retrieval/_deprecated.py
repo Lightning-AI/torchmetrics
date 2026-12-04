@@ -5,7 +5,7 @@ from torch import Tensor
 from torchmetrics.functional.retrieval.average_precision import retrieval_average_precision
 from torchmetrics.functional.retrieval.fall_out import retrieval_fall_out
 from torchmetrics.functional.retrieval.hit_rate import retrieval_hit_rate
-from torchmetrics.functional.retrieval.ndcg import retrieval_normalized_dcg
+from torchmetrics.functional.retrieval.ndcg import retrieval_normalized_dcg, retrieval_signed_normalized_dcg
 from torchmetrics.functional.retrieval.precision import retrieval_precision
 from torchmetrics.functional.retrieval.precision_recall_curve import retrieval_precision_recall_curve
 from torchmetrics.functional.retrieval.r_precision import retrieval_r_precision
@@ -68,6 +68,22 @@ def _retrieval_normalized_dcg(preds: Tensor, target: Tensor, top_k: Optional[int
     """
     _deprecated_root_import_func("retrieval_normalized_dcg", "retrieval")
     return retrieval_normalized_dcg(preds=preds, target=target, top_k=top_k)
+
+
+def _retrieval_signed_normalized_dcg(
+    preds: Tensor, target: Tensor, top_k: Optional[int] = None, gamma: float = 1.0
+) -> Tensor:
+    """Wrapper for deprecated import.
+
+    >>> from torch import tensor
+    >>> preds = tensor([.1, .2, .3, 4, 70])
+    >>> target = tensor([1, 0, 0, 1, -1])
+    >>> _retrieval_signed_normalized_dcg(preds, target)
+    tensor(0.0109)
+
+    """
+    _deprecated_root_import_func("retrieval_signed_normalized_dcg", "retrieval")
+    return retrieval_signed_normalized_dcg(preds=preds, target=target, top_k=top_k, gamma=gamma)
 
 
 def _retrieval_precision(
