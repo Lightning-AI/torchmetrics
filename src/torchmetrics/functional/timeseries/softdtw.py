@@ -45,9 +45,9 @@ def _soft_dtw_update(preds: Tensor, target: Tensor, gamma: float, distance_fn: O
     """Compute the Soft-DTW distance between two batched sequences."""
     b, n, d = preds.shape
     _, m, _ = target.shape
-    device, dtype = target.device, target.dtype
     if preds.dtype != target.dtype:
         target = target.to(preds.dtype)
+    device, dtype = target.device, target.dtype
 
     if distance_fn is None:
 
