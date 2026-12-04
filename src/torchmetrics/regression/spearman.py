@@ -57,7 +57,7 @@ class SpearmanCorrCoef(Metric):
         >>> preds = tensor([2.5, 0.0, 2, 8])
         >>> spearman = SpearmanCorrCoef()
         >>> spearman(preds, target)
-        tensor(1.0000)
+        tensor(1.)
 
     Example (multi output regression):
         >>> from torchmetrics.regression import SpearmanCorrCoef
@@ -65,7 +65,7 @@ class SpearmanCorrCoef(Metric):
         >>> preds = tensor([[2.5, 0.0], [2, 8]])
         >>> spearman = SpearmanCorrCoef(num_outputs=2)
         >>> spearman(preds, target)
-        tensor([1.0000, 1.0000])
+        tensor([1., 1.])
 
     """
 
