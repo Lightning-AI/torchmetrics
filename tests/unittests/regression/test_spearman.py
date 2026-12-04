@@ -84,12 +84,13 @@ def test_a_large_tie_keeps_a_positive_correlation() -> None:
     assert abs(float(score) - expected) < 1e-5
 
 
-@pytest.mark.parametrize("constant_arg", ["preds", "target"])
+@pytest.mark.parametrize("constant_arg", ["preds", "target", "both"])
 def test_constant_input_returns_nan(constant_arg) -> None:
     """The coefficient is undefined for a constant input, as in scipy and ``pearson_corrcoef``."""
     varying = torch.tensor([1.0, 2.0, 3.0, 4.0])
     constant = torch.full((4,), 5.0)
-    preds, target = (constant, varying) if constant_arg == "preds" else (varying, constant)
+    preds = constant if constant_arg in ("preds", "both") else varying
+    target = constant if constant_arg in ("target", "both") else varying
     with pytest.warns(UserWarning, match="Spearman correlation coefficient is undefined"):
         assert torch.isnan(spearman_corrcoef(preds, target))
 
