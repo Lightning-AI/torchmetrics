@@ -199,14 +199,26 @@ jobs:
         env:
           USE_PYTEST_POOL: "1"
         run: |
-          python -m pytest -v \
-            $TEST_DIRS \
-            --cov=torchmetrics \
-            --durations=50 \
-            -m DDP \
-            --reruns 3 \
-            --reruns-delay 1 \
-            ${{ env.UNITTEST_TIMEOUT }}
+          run_ddp_tests() {
+            python -m pytest -v \
+              "$@" \
+              --cov=torchmetrics \
+              --durations=50 \
+              -m DDP \
+              --reruns 3 \
+              --reruns-delay 1 \
+              ${{ env.UNITTEST_TIMEOUT }}
+          }
+
+          read -r -a test_dirs <<< "$TEST_DIRS"
+          status=0
+          run_ddp_tests "${test_dirs[@]}" || status=$?
+          if [[ "$status" == 5 && "$TEST_DIRS" != unittests ]]; then
+            echo "The reduced selection contains no DDP tests. Running DDP tests from all unit test directories."
+            run_ddp_tests unittests
+          else
+            exit "$status"
+          fi
 
       - name: Statistics
         # skip for PR if there is nothing to test, note that outside PR there is default 'unittests'
