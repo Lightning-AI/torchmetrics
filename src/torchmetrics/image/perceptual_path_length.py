@@ -117,7 +117,7 @@ class PerceptualPathLength(Metric):
     """
 
     is_differentiable: bool = False
-    higher_is_better: Optional[bool] = True
+    higher_is_better: Optional[bool] = False
     full_state_update: bool = True
 
     net: nn.Module
@@ -172,6 +172,7 @@ class PerceptualPathLength(Metric):
             generator=self.generator,
             num_samples=self.num_samples,
             conditional=self.conditional,
+            batch_size=self.batch_size,
             interpolation_method=self.interpolation_method,
             epsilon=self.epsilon,
             resize=self.resize,
