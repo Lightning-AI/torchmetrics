@@ -18,8 +18,13 @@ import torch
 from torch import Tensor, tensor
 from typing_extensions import Literal
 
-from torchmetrics.functional.retrieval.ndcg import retrieval_normalized_dcg, retrieval_signed_normalized_dcg
+from torchmetrics.functional.retrieval.ndcg import (
+    _validate_signed_target,
+    retrieval_normalized_dcg,
+    retrieval_signed_normalized_dcg,
+)
 from torchmetrics.retrieval.base import RetrievalMetric, _retrieval_aggregate
+from torchmetrics.utilities.checks import _check_retrieval_inputs
 from torchmetrics.utilities.data import _flexible_bincount, dim_zero_cat
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -189,9 +194,9 @@ class RetrievalSignedNormalizedDCG(RetrievalMetric):
     ``indexes`` and then will be computed as the mean of the metric over each query.
 
     The discounted gain of a ranking is computed with gains of ``1`` for positives and ``-gamma`` for negatives,
-    and normalized by the ideal discounted gain of the positives only. The score is therefore at most ``1`` and
-    becomes negative when negatives are ranked high. Setting ``gamma=0`` reduces the metric to the standard nDCG
-    computed on the positives.
+    and normalized by the ideal discounted gain of the positives only. The score is therefore at most ``1``,
+    becomes negative when negatives are ranked high, and has no lower bound. Setting ``gamma=0`` reduces the
+    metric to the standard nDCG computed on the positives.
 
     Args:
         empty_target_action:
@@ -225,6 +230,9 @@ class RetrievalSignedNormalizedDCG(RetrievalMetric):
             If ``top_k`` is not ``None`` or not an integer greater than 0.
         ValueError:
             If ``gamma`` is not a non-negative number.
+        ValueError:
+            If ``target`` passed to ``update`` or ``forward`` is a floating point tensor or contains values
+            outside ``{-1, 0, 1}``.
 
     Example:
         >>> from torch import tensor
@@ -241,7 +249,7 @@ class RetrievalSignedNormalizedDCG(RetrievalMetric):
     is_differentiable: bool = False
     higher_is_better: bool = True
     full_state_update: bool = False
-    plot_lower_bound: float = -1.0
+    plot_lower_bound: Optional[float] = None
     plot_upper_bound: float = 1.0
 
     def __init__(
@@ -268,6 +276,27 @@ class RetrievalSignedNormalizedDCG(RetrievalMetric):
             raise ValueError("`gamma` has to be a non-negative number")
         self.gamma = float(gamma)
         self.allow_non_binary_target = True
+
+    def update(self, preds: Tensor, target: Tensor, indexes: Tensor) -> None:
+        """Check shape, check and convert dtypes, validate the signed target values, flatten and add to accumulators.
+
+        Note:
+            This overrides :meth:`RetrievalMetric.update` to additionally validate that ``target`` only contains
+            values in ``{-1, 0, 1}``. The validation runs after the base input checks, so positions removed by
+            ``ignore_index`` are not validated.
+
+        """
+        if indexes is None:
+            raise ValueError("Argument `indexes` cannot be None")
+
+        indexes, preds, target = _check_retrieval_inputs(
+            indexes, preds, target, allow_non_binary_target=self.allow_non_binary_target, ignore_index=self.ignore_index
+        )
+        _validate_signed_target(target)
+
+        self.indexes.append(indexes)
+        self.preds.append(preds)
+        self.target.append(target)
 
     def compute(self) -> Tensor:
         """First concat state ``indexes``, ``preds`` and ``target`` since they were stored as lists.
@@ -296,7 +325,7 @@ class RetrievalSignedNormalizedDCG(RetrievalMetric):
         for mini_preds, mini_target in zip(
             torch.split(preds, split_sizes, dim=0), torch.split(target, split_sizes, dim=0)
         ):
-            if not (mini_target > 0).sum():
+            if not (mini_target == 1).sum():
                 if self.empty_target_action == "error":
                     raise ValueError("`compute` method was provided with a query with no positive target.")
                 if self.empty_target_action == "pos":

@@ -118,6 +118,18 @@ def _signed_gain(target: Tensor, gamma: float) -> Tensor:
     return (target == 1).to(torch.float32) - gamma * (target == -1).to(torch.float32)
 
 
+def _validate_signed_target(target: Tensor) -> None:
+    """Check that ``target`` is a bool or integer tensor containing only signed relevance values in ``{-1, 0, 1}``.
+
+    Raises:
+        ValueError:
+            If ``target`` is a floating point tensor or contains values outside ``{-1, 0, 1}``.
+
+    """
+    if target.is_floating_point() or not bool(((target == -1) | (target == 0) | (target == 1)).all()):
+        raise ValueError("`target` must be a tensor of booleans or integers containing only values in {-1, 0, 1}")
+
+
 def retrieval_signed_normalized_dcg(
     preds: Tensor, target: Tensor, top_k: Optional[int] = None, gamma: float = 1.0
 ) -> Tensor:
@@ -129,9 +141,9 @@ def retrieval_signed_normalized_dcg(
     ``{1, 0, -1}`` (positive, unlabeled, negative) and ``preds`` must be ``float``, otherwise an error is raised.
 
     The discounted gain of a ranking is computed with gains of ``1`` for positives and ``-gamma`` for negatives,
-    and normalized by the ideal discounted gain of the positives only. The score is therefore at most ``1`` and
-    becomes negative when negatives are ranked high. Setting ``gamma=0`` reduces the metric to the standard nDCG
-    computed on the positives.
+    and normalized by the ideal discounted gain of the positives only. The score is therefore at most ``1``,
+    becomes negative when negatives are ranked high, and has no lower bound. Setting ``gamma=0`` reduces the
+    metric to the standard nDCG computed on the positives.
 
     Args:
         preds: estimated probabilities of each document to be relevant.
@@ -148,6 +160,8 @@ def retrieval_signed_normalized_dcg(
             If ``top_k`` parameter is not `None` or an integer larger than 0
         ValueError:
             If ``gamma`` parameter is not a non-negative number
+        ValueError:
+            If ``target`` is a floating point tensor or contains values outside ``{-1, 0, 1}``
 
     Example:
         >>> from torchmetrics.functional.retrieval import retrieval_signed_normalized_dcg
@@ -158,6 +172,7 @@ def retrieval_signed_normalized_dcg(
 
     """
     preds, target = _check_retrieval_functional_inputs(preds, target, allow_non_binary_target=True)
+    _validate_signed_target(target)
 
     top_k = preds.shape[-1] if top_k is None else top_k
 

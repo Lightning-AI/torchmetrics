@@ -20,6 +20,7 @@ from torch import Tensor
 
 from torchmetrics.functional.retrieval.ndcg import retrieval_normalized_dcg, retrieval_signed_normalized_dcg
 from torchmetrics.retrieval.ndcg import RetrievalSignedNormalizedDCG
+from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from unittests._helpers import seed_all
 
 seed_all(42)
@@ -220,3 +221,106 @@ def test_signed_ndcg_invalid_top_k():
         retrieval_signed_normalized_dcg(preds, target, top_k=0)
     with pytest.raises(ValueError, match="`top_k` has to be a positive integer or None"):
         RetrievalSignedNormalizedDCG(top_k=0)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        torch.tensor([2, 0, -1]),  # integer value above the allowed set
+        torch.tensor([1, 0, -2]),  # integer value below the allowed set
+        torch.tensor([0.5, 1.0, -1.0]),  # floating point value outside the allowed set
+        torch.tensor([1.0, 0.0, -1.0]),  # floating point dtype, even though the values are in the set
+    ],
+)
+def test_signed_ndcg_invalid_target_functional(target: Tensor):
+    """Test that the functional metric rejects float targets and values outside ``{-1, 0, 1}``."""
+    preds = torch.tensor([0.9, 0.5, 0.1])
+    with pytest.raises(ValueError, match="booleans or integers"):
+        retrieval_signed_normalized_dcg(preds, target)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        torch.tensor([2, 0, -1]),
+        torch.tensor([1, 0, -2]),
+        torch.tensor([0.5, 1.0, -1.0]),
+        torch.tensor([1.0, 0.0, -1.0]),
+    ],
+)
+def test_signed_ndcg_invalid_target_class(target: Tensor):
+    """Test that the class metric rejects float targets and values outside ``{-1, 0, 1}`` in `update` and `forward`."""
+    preds = torch.tensor([0.9, 0.5, 0.1])
+    indexes = torch.tensor([0, 0, 0])
+    metric = RetrievalSignedNormalizedDCG()
+    with pytest.raises(ValueError, match="booleans or integers"):
+        metric.update(preds, target, indexes=indexes)
+    metric = RetrievalSignedNormalizedDCG()
+    with pytest.raises(ValueError, match="booleans or integers"):
+        metric(preds, target, indexes=indexes)
+
+
+def test_signed_ndcg_invalid_target_not_masked_by_empty_target_action():
+    """Test that an out-of-set target raises instead of silently bypassing `empty_target_action`.
+
+    A query with target ``[2, 0]`` contains no positive target, so before validation was added the class treated
+    the ``2`` as a positive in `compute` and returned ``0.0`` even with ``empty_target_action="error"``.
+
+    """
+    preds = torch.tensor([0.9, 0.1])
+    indexes = torch.tensor([0, 0])
+    metric = RetrievalSignedNormalizedDCG(empty_target_action="error")
+    with pytest.raises(ValueError, match="booleans or integers"):
+        metric(preds, torch.tensor([2, 0]), indexes=indexes)
+
+
+def test_signed_ndcg_ignore_index_positions_are_not_validated():
+    """Test that positions removed by `ignore_index` are excluded before the target validation runs."""
+    preds = torch.tensor([0.9, 0.5, 0.1])
+    indexes = torch.tensor([0, 0, 0])
+    target = torch.tensor([1, 5, -1])  # the out-of-set value 5 sits at an ignored position
+    metric = RetrievalSignedNormalizedDCG(ignore_index=5)
+    result = metric(preds, target, indexes=indexes)
+    expected = _signed_ndcg_reference(np.array([1, -1]), np.array([0.9, 0.1]))
+    assert torch.allclose(result, torch.tensor(expected, dtype=result.dtype), atol=1e-6)
+
+
+def test_signed_ndcg_bool_target_accepted():
+    """Test that boolean targets keep working, counting `True` as a positive."""
+    preds = torch.tensor([0.9, 0.5, 0.1])
+    bool_result = retrieval_signed_normalized_dcg(preds, torch.tensor([True, False, True]))
+    long_result = retrieval_signed_normalized_dcg(preds, torch.tensor([1, 0, 1]))
+    assert torch.allclose(bool_result, long_result, atol=1e-6)
+
+
+def test_signed_ndcg_unbounded_below():
+    """Test that signed nDCG has no lower bound: negatives ranked ahead of a single positive score below -1."""
+    preds = torch.tensor([0.1, 0.9, 0.8, 0.7])
+    target = torch.tensor([1, -1, -1, -1])
+    result = retrieval_signed_normalized_dcg(preds, target, gamma=1.0)
+    expected = _signed_ndcg_reference(target.numpy(), preds.numpy(), gamma=1.0)
+    assert torch.allclose(result, torch.tensor(expected, dtype=result.dtype), atol=1e-6)
+    assert result < -1.0
+    # and it keeps decreasing as `gamma` grows, so no finite lower bound exists
+    assert retrieval_signed_normalized_dcg(preds, target, gamma=2.0) < result
+
+
+def test_signed_ndcg_plot_bounds():
+    """Test that the plot lower bound is unset (the metric is unbounded below) while the upper bound stays 1."""
+    assert RetrievalSignedNormalizedDCG.plot_lower_bound is None
+    assert RetrievalSignedNormalizedDCG.plot_upper_bound == 1.0
+
+
+@pytest.mark.skipif(not _MATPLOTLIB_AVAILABLE, reason="matplotlib is required for plotting")
+def test_signed_ndcg_plot_does_not_clip_scores_below_minus_one():
+    """Test that `plot` auto-scales its lower limit so valid scores below -1 are not clipped."""
+    import matplotlib.pyplot as plt
+
+    preds = torch.tensor([0.1, 0.9, 0.8, 0.7])
+    target = torch.tensor([1, -1, -1, -1])
+    metric = RetrievalSignedNormalizedDCG()
+    value = metric(preds, target, indexes=torch.tensor([0, 0, 0, 0]))
+    assert value < -1.0
+    fig, ax = metric.plot([value])
+    assert ax.get_ylim()[0] < value.item()
+    plt.close(fig)
