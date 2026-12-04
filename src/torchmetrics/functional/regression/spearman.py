@@ -66,12 +66,12 @@ def _spearman_corrcoef_update(preds: Tensor, target: Tensor, num_outputs: int) -
 def _spearman_corrcoef_compute(preds: Tensor, target: Tensor) -> Tensor:
     """Compute Spearman Correlation Coefficient.
 
+    Returns ``nan`` (with a warning) for each output where ``preds`` or ``target`` is constant, since the
+    coefficient is undefined there.
+
     Args:
         preds: Predicted tensor
         target: Ground truth tensor
-
-    Returns ``nan`` (with a warning) for each output where ``preds`` or ``target`` is constant, since the
-    coefficient is undefined there.
 
     Example:
         >>> target = torch.tensor([3, -0.5, 2, 7])
