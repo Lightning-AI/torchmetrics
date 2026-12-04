@@ -14,12 +14,10 @@
 import torch
 from torch import Tensor
 
-from torchmetrics.functional.regression.pearson import _pearson_corrcoef_compute, _pearson_corrcoef_update
+from torchmetrics.functional.regression.pearson import _pearson_corrcoef_update
 
 
 def _concordance_corrcoef_compute(
-    max_abs_dev_x: Tensor,
-    max_abs_dev_y: Tensor,
     mean_x: Tensor,
     mean_y: Tensor,
     var_x: Tensor,
@@ -28,10 +26,12 @@ def _concordance_corrcoef_compute(
     nb: Tensor,
 ) -> Tensor:
     """Compute the final concordance correlation coefficient based on accumulated statistics."""
-    pearson = _pearson_corrcoef_compute(max_abs_dev_x, max_abs_dev_y, var_x, var_y, corr_xy, nb)
+    # Use the covariance directly instead of ``pearson * std_x * std_y``. Pearson is nan for a constant input, but the
+    # concordance is still defined there: the covariance is 0 and the denominator is positive.
     var_x = var_x / (nb - 1)
     var_y = var_y / (nb - 1)
-    return 2.0 * pearson * var_x.sqrt() * var_y.sqrt() / (var_x + var_y + (mean_x - mean_y) ** 2)
+    cov_xy = corr_xy / (nb - 1)
+    return 2.0 * cov_xy / (var_x + var_y + (mean_x - mean_y) ** 2)
 
 
 def concordance_corrcoef(preds: Tensor, target: Tensor) -> Tensor:
@@ -42,6 +42,9 @@ def concordance_corrcoef(preds: Tensor, target: Tensor) -> Tensor:
 
     where :math:`\mu_x, \mu_y` is the means for the two variables, :math:`\sigma_x^2, \sigma_y^2` are the corresponding
     variances and \rho is the pearson correlation coefficient between the two variables.
+
+    If ``preds`` or ``target`` is constant the coefficient is ``0``. It is undefined, and ``nan``, only when both are
+    constant and equal.
 
     Args:
         preds: estimated scores
@@ -80,4 +83,4 @@ def concordance_corrcoef(preds: Tensor, target: Tensor) -> Tensor:
         num_prior=nb,
         num_outputs=1 if preds.ndim == 1 else preds.shape[-1],
     )
-    return _concordance_corrcoef_compute(max_abs_dev_x, max_abs_dev_y, mean_x, mean_y, var_x, var_y, corr_xy, nb)
+    return _concordance_corrcoef_compute(mean_x, mean_y, var_x, var_y, corr_xy, nb)
