@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed `ConcordanceCorrCoef` returning `nan` instead of `0` when `preds` or `target` is constant ([#XXXX](https://github.com/Lightning-AI/torchmetrics/issues/XXXX))
+- Fixed `ConcordanceCorrCoef` returning `nan` instead of `0` when `preds` or `target` is constant ([#3713](https://github.com/Lightning-AI/torchmetrics/issues/3713))
 
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
