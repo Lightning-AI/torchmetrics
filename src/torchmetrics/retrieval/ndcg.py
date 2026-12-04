@@ -377,6 +377,7 @@ class RetrievalSignedNormalizedDCG(RetrievalMetric):
             >>> import torch
             >>> from torchmetrics.retrieval import RetrievalSignedNormalizedDCG
             >>> # Example plotting multiple values
+            >>> metric = RetrievalSignedNormalizedDCG()
             >>> values = []
             >>> for _ in range(10):
             ...     values.append(metric(torch.rand(10,), torch.randint(low=-1, high=2, size=(10,)),
