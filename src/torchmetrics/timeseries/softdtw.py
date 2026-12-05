@@ -19,8 +19,7 @@ import torch
 from torch import Tensor
 
 from torchmetrics import Metric
-from torchmetrics.functional.timeseries.softdtw import soft_dtw
-from torchmetrics.utilities.data import dim_zero_cat
+from torchmetrics.functional.timeseries.softdtw import _soft_dtw_compute, soft_dtw
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
 
@@ -115,13 +114,17 @@ class SoftDTW(Metric):
 
     def compute(self) -> torch.Tensor:
         """Compute the Soft-DTW discrepancy over all seen sequences."""
-        return soft_dtw(
-            dim_zero_cat(self.pred_list),
-            dim_zero_cat(self.gt_list),
-            gamma=self.gamma,
-            distance_fn=self.distance_fn,
-            reduction=self.reduction,
-        )
+        preds, target = self.pred_list, self.gt_list
+        if isinstance(preds, Tensor):  # states are reduced to a single tensor after distributed syncing
+            preds, target = [preds], [target]
+        if len(preds) == 0:
+            raise ValueError("No samples to concatenate")
+        # sequence lengths may differ between updates, so every update is aligned separately
+        scores = torch.cat([
+            soft_dtw(p, t, gamma=self.gamma, distance_fn=self.distance_fn, reduction="none")
+            for p, t in zip(preds, target)
+        ])
+        return _soft_dtw_compute(scores, self.reduction)
 
     def plot(self, val: Union[Tensor, Sequence[Tensor], None] = None, ax: Optional[_AX_TYPE] = None) -> _PLOT_OUT_TYPE:
         """Plot a single or multiple values from the metric.
