@@ -270,12 +270,17 @@ def _binary_precision_recall_curve_update_loop(
     len_t = len(thresholds)
     target = target == 1
     confmat = thresholds.new_empty((len_t, 2, 2), dtype=torch.int64)
+
+    # Convert predictions once to preserve threshold precision
+    preds = preds.to(torch.promote_types(preds.dtype, thresholds.dtype))
+
     # Iterate one threshold at a time to conserve memory
     for i in range(len_t):
         preds_t = preds >= thresholds[i]
         confmat[i, 1, 1] = (target & preds_t).sum()
         confmat[i, 0, 1] = ((~target) & preds_t).sum()
         confmat[i, 1, 0] = (target & (~preds_t)).sum()
+
     confmat[:, 0, 0] = len(preds_t) - confmat[:, 0, 1] - confmat[:, 1, 0] - confmat[:, 1, 1]
     return confmat
 
