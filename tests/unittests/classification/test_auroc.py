@@ -137,6 +137,23 @@ class TestBinaryAUROC(MetricTester):
             assert torch.allclose(ap1, ap2)
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_binary_auroc_binned_batch_size_invariance(dtype):
+    """Test that binned AUROC is independent of update batch size."""
+    preds = torch.tensor([0.5, 0.75, 0.375], dtype=dtype).repeat(20000)
+    target = torch.tensor([1, 0, 0]).repeat(20000)
+    thresholds = torch.tensor([0.0, 0.5001, 1.0], dtype=torch.float32)
+
+    results = []
+    for batch_size in [60000, 30000]:
+        metric = BinaryAUROC(thresholds=thresholds)
+        for i in range(0, len(preds), batch_size):
+            metric.update(preds[i : i + batch_size], target[i : i + batch_size])
+        results.append(metric.compute())
+
+    torch.testing.assert_close(results[0], results[1])
+
+
 @pytest.mark.parametrize(
     ("metric_functional", "preds", "target", "kwargs"),
     [
