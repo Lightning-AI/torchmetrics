@@ -53,7 +53,8 @@ def _compute_chi_squared(confmat: Tensor, bias_correction: bool) -> Tensor:
     if df == 1 and bias_correction:
         diff = expected_freqs - confmat
         direction = diff.sign()
-        confmat += direction * torch.minimum(0.5 * torch.ones_like(direction), direction.abs())
+        # Yates' continuity correction: move each count towards its expected frequency by at most 0.5
+        confmat += direction * torch.minimum(0.5 * torch.ones_like(direction), diff.abs())
 
     return torch.sum((confmat - expected_freqs) ** 2 / expected_freqs)
 
