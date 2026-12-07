@@ -18,6 +18,7 @@ import pytest
 import torch
 
 from torchmetrics.functional.nominal.tschuprows import tschuprows_t, tschuprows_t_matrix
+from torchmetrics.functional.nominal.utils import _compute_chi_squared
 from torchmetrics.nominal.tschuprows import TschuprowsT
 from unittests import BATCH_SIZE, NUM_BATCHES, _Input
 from unittests._helpers.testers import MetricTester
@@ -125,3 +126,30 @@ def test_tschuprows_t_matrix(tschuprows_matrix_input):
     tm_score = tschuprows_t_matrix(tschuprows_matrix_input, bias_correction=False)
     reference_score = _reference_pd_tschuprows_t_matrix(tschuprows_matrix_input)
     assert torch.allclose(tm_score, reference_score)
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        [[26, 3], [1, 0]],  # |expected - observed| = 0.1 < 0.5
+        [[10, 10], [10, 11]],  # |expected - observed| ~ 0.24 < 0.5
+        [[20, 5], [3, 7]],  # |expected - observed| > 0.5
+    ],
+)
+def test_compute_chi_squared_yates_correction(table):
+    """Check the Yates-corrected chi-squared statistic for 2x2 tables against SciPy."""
+    try:
+        from scipy.stats import chi2_contingency
+    except ImportError:
+        pytest.skip("test requires scipy package to be installed")
+    table = torch.tensor(table, dtype=torch.float)
+    tm_chi_squared = _compute_chi_squared(table.clone(), bias_correction=True)
+    reference_chi_squared = chi2_contingency(table.numpy(), correction=True)[0]
+    assert torch.allclose(tm_chi_squared, torch.tensor(reference_chi_squared, dtype=torch.float), atol=1e-5)
+
+
+def test_tschuprows_t_yates_correction_at_independence():
+    """Check that a 2x2 table whose Yates-corrected chi-squared is zero gives no association."""
+    preds = torch.tensor([1] + [0] * 29)
+    target = torch.tensor([0] * 27 + [1] * 3)
+    assert TschuprowsT(num_classes=2, bias_correction=True)(preds, target) == 0

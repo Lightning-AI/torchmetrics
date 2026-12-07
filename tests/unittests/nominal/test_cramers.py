@@ -169,3 +169,29 @@ def test_cramers_v_matrix(cramers_matrix_input, bias_correction, nan_strategy, n
     tm_score = cramers_v_matrix(cramers_matrix_input, bias_correction, nan_strategy, nan_replace_value)
     reference_score = _dython_cramers_v_matrix(cramers_matrix_input, bias_correction, nan_strategy, nan_replace_value)
     assert torch.allclose(tm_score, reference_score)
+
+
+def _table_to_samples(table):
+    """Expand a contingency table into ``preds`` and ``target`` samples."""
+    table = torch.tensor(table)
+    idx = torch.cartesian_prod(torch.arange(table.shape[0]), torch.arange(table.shape[1]))
+    samples = idx.repeat_interleave(table.flatten(), dim=0)
+    return samples[:, 0], samples[:, 1]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        [[26, 3], [1, 0]],  # |expected - observed| = 0.1 < 0.5
+        [[15, 2], [1, 0]],  # |expected - observed| ~ 0.11 < 0.5
+        [[20, 5], [3, 7]],  # |expected - observed| > 0.5
+    ],
+)
+def test_cramers_v_yates_correction_2x2(table):
+    """Check that Yates' correction does not move observed counts past the expected counts for 2x2 tables."""
+    preds, target = _table_to_samples(table)
+    tm_score = CramersV(num_classes=2, bias_correction=True)(preds, target)
+    reference_score = _reference_dython_cramers_v(
+        preds, target, bias_correction=True, nan_strategy="replace", nan_replace_value=0.0
+    )
+    assert torch.allclose(tm_score, reference_score.to(tm_score.dtype), atol=1e-6)
