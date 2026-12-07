@@ -166,8 +166,22 @@ class BootStrapper(WrapperMetric):
         return output_dict
 
     def forward(self, *args: Any, **kwargs: Any) -> Any:
-        """Use the original forward method of the base metric class."""
-        return super(WrapperMetric, self).forward(*args, **kwargs)
+        """Accumulate the batch into every bootstrap copy and return the bootstrapped value of the batch alone."""
+        # global accumulation
+        self.update(*args, **kwargs)
+        # the states live in the bootstrap copies, so they have to be saved and restored here
+        metrics = [cast(Metric, m) for m in self.metrics]
+        cache = [(m._copy_state_dict(), m._update_count) for m in metrics]
+        for m in metrics:
+            m.reset()
+        self.update(*args, **kwargs)
+        batch_val = self.compute()
+        for m, (state, update_count) in zip(metrics, cache):
+            for attr, val in state.items():
+                setattr(m, attr, val)
+            m._update_count = update_count
+            m._computed = None
+        return batch_val
 
     def reset(self) -> None:
         """Reset the state of the base metric."""

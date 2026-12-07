@@ -186,3 +186,23 @@ def test_quantile_is_computed_per_output(quantile):
 
     assert output["quantile"].shape == expected.shape
     assert torch.allclose(output["quantile"], expected)
+
+
+def test_forward_keeps_the_accumulated_state():
+    """Test that calling the wrapper through forward accumulates over batches like update does."""
+    n = 100
+    target = torch.zeros(n)
+    # every sample in a batch has the same error, so resampling a batch cannot change the result
+    batches = [torch.zeros(n), torch.zeros(n), torch.ones(n)]
+
+    via_update = BootStrapper(MeanSquaredError(), num_bootstraps=4, sampling_strategy="multinomial", raw=True)
+    via_forward = BootStrapper(MeanSquaredError(), num_bootstraps=4, sampling_strategy="multinomial", raw=True)
+    for preds in batches:
+        via_update.update(preds, target)
+        batch_value = via_forward(preds, target)
+
+    # forward still returns the value of the current batch alone
+    assert torch.allclose(batch_value["raw"], torch.ones(4))
+    expected = torch.full((4,), 1 / 3)
+    assert torch.allclose(via_update.compute()["raw"], expected)
+    assert torch.allclose(via_forward.compute()["raw"], expected)
