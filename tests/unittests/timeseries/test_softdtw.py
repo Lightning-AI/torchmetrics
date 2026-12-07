@@ -147,3 +147,32 @@ def test_invalid_reduction():
     """Test that an error is raised if reduction is not one of [``sum``, ``mean``, ``none``]."""
     with pytest.raises(ValueError, match="Argument `reduction` must be one of .*"):
         SoftDTW(reduction="invalid")
+
+
+@pytest.mark.parametrize("reduction", ["mean", "sum", "none"])
+def test_softdtw_class_variable_sequence_length(reduction):
+    """Test that sequences of different lengths can be passed to different `update` calls."""
+    gen = torch.Generator().manual_seed(0)
+    batches = [
+        (torch.randn(2, 5, 3, generator=gen), torch.randn(2, 6, 3, generator=gen)),
+        (torch.randn(3, 8, 3, generator=gen), torch.randn(3, 4, 3, generator=gen)),
+    ]
+    metric = SoftDTW(gamma=0.5, reduction=reduction)
+    for preds, target in batches:
+        metric.update(preds, target)
+    expected = torch.cat([soft_dtw(p, t, gamma=0.5, reduction="none") for p, t in batches])
+    expected = {"mean": expected.mean(), "sum": expected.sum(), "none": expected}[reduction]
+    torch.testing.assert_close(metric.compute(), expected)
+
+
+@pytest.mark.parametrize(
+    ("preds_dtype", "target_dtype"), [(torch.float64, torch.float32), (torch.float32, torch.float64)]
+)
+def test_softdtw_mixed_dtypes(preds_dtype, target_dtype):
+    """Test that `preds` and `target` with different floating point dtypes are supported."""
+    preds = torch.randn(2, 5, 3, dtype=torch.float64)
+    target = torch.randn(2, 6, 3, dtype=torch.float64)
+    expected = soft_dtw(preds, target)
+    res = soft_dtw(preds.to(preds_dtype), target.to(target_dtype))
+    assert res.dtype == preds_dtype
+    torch.testing.assert_close(res.double(), expected, rtol=1e-4, atol=1e-4)
