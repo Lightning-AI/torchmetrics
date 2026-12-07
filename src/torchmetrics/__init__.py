@@ -138,6 +138,9 @@ from torchmetrics.retrieval._deprecated import (  # noqa: E402
     _RetrievalRecallAtFixedPrecision as RetrievalRecallAtFixedPrecision,
 )
 from torchmetrics.retrieval._deprecated import _RetrievalRPrecision as RetrievalRPrecision  # noqa: E402
+from torchmetrics.retrieval._deprecated import (  # noqa: E402
+    _RetrievalSignedNormalizedDCG as RetrievalSignedNormalizedDCG,
+)
 from torchmetrics.text._deprecated import _BLEUScore as BLEUScore  # noqa: E402
 from torchmetrics.text._deprecated import _CharErrorRate as CharErrorRate  # noqa: E402
 from torchmetrics.text._deprecated import _CHRFScore as CHRFScore  # noqa: E402
@@ -235,6 +238,7 @@ __all__ = [
     "RetrievalRPrecision",
     "RetrievalRecall",
     "RetrievalRecallAtFixedPrecision",
+    "RetrievalSignedNormalizedDCG",
     "RootMeanSquaredErrorUsingSlidingWindow",
     "RunningMean",
     "RunningSum",
