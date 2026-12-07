@@ -182,3 +182,24 @@ def test_chrf_does_not_reward_a_degraded_hypothesis():
     preds = ["hello there my friend", "hello there", "hello", "zzzz"]
     scores = torch.stack([chrf_score(["the cat sat on the mat", pred], targets) for pred in preds])
     assert torch.all(scores[:-1] >= scores[1:]).item(), scores
+
+
+@pytest.mark.parametrize("word_order", [0, 2])
+def test_chrf_skips_hypothesis_n_grams_of_orders_missing_from_a_short_reference(word_order):
+    """Test that hypothesis n-grams are not counted for orders the reference has no n-grams of.
+
+    A reference such as ``"OK"`` has no character 3- to 6-grams and no word bigrams. Like chrF++.py and sacreBLEU, those
+    orders must not add hypothesis n-grams to the corpus-level precision denominator.
+
+    """
+    preds = ["Thank you very much.", "Yes, of course", "No, thanks.", "Good morning", "Okay then", "Hi there"]
+    targets = [["Thanks a lot."], ["Sure"], ["No"], ["Morning"], ["OK"], ["Hello"]]
+    expected = _reference_sacrebleu_chrf(
+        preds, targets, char_order=6, word_order=word_order, lowercase=False, whitespace=False
+    )
+    assert torch.allclose(chrf_score(preds, targets, n_word_order=word_order), expected, atol=1e-6)
+
+    metric = CHRFScore(n_word_order=word_order)
+    for pred, target in zip(preds, targets):
+        metric.update([pred], [target])
+    assert torch.allclose(metric.compute(), expected, atol=1e-6)
