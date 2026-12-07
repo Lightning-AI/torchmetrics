@@ -161,3 +161,16 @@ def test_constant_target():
     y_pred = torch.tensor([-3.9865, -5.4648, -5.0238, -4.3899, -5.6672, -4.7336])
     score = r2_score(preds=y_pred, target=y_true)
     assert score == 0
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_r2_low_precision_inputs_do_not_overflow(dtype):
+    """Check that the sums of half precision inputs are accumulated without overflowing to a perfect score."""
+    target = torch.linspace(5, 15, 1000).to(dtype)
+    preds = (target.float() + torch.linspace(-1, 1, 1000).flip(0)).to(dtype)
+    expected = r2_score(preds.float(), target.float())
+
+    assert torch.allclose(r2_score(preds, target).float(), expected)
+    metric = R2Score()
+    metric.update(preds, target)
+    assert torch.allclose(metric.compute().float(), expected)
