@@ -21,6 +21,7 @@ from torchmetrics.functional.clustering.utils import (
     _validate_average_method_arg,
     calculate_entropy,
     calculate_generalized_mean,
+    check_cluster_labels,
 )
 
 
@@ -46,6 +47,16 @@ def adjusted_mutual_info_score(
 
     """
     _validate_average_method_arg(average_method)
+    check_cluster_labels(preds, target)
+
+    # Limit cases, as in scikit-learn: both labelings empty or both a single cluster have zero
+    # entropy and are a perfect match, while a single cluster on one side only carries no information.
+    num_preds_clusters, num_target_clusters = preds.unique().numel(), target.unique().numel()
+    if num_preds_clusters == num_target_clusters and num_preds_clusters <= 1:
+        return tensor(1.0, device=preds.device)
+    if num_preds_clusters == 1 or num_target_clusters == 1:
+        return tensor(0.0, device=preds.device)
+
     contingency = _mutual_info_score_update(preds, target)
     mutual_info = _mutual_info_score_compute(contingency)
     expected_mutual_info = expected_mutual_info_score(contingency, target.numel())
@@ -53,12 +64,16 @@ def adjusted_mutual_info_score(
         torch.stack([calculate_entropy(preds), calculate_entropy(target)]), average_method
     )
     denominator = normalizer - expected_mutual_info
-    if denominator < 0:
-        denominator = torch.min(torch.tensor([denominator, -torch.finfo(denominator.dtype).eps]))
-    else:
-        denominator = torch.max(torch.tensor([denominator, torch.finfo(denominator.dtype).eps]))
+    eps = torch.finfo(denominator.dtype).eps
+    # torch.clamp keeps the result on the input device
+    denominator = torch.clamp(denominator, max=-eps) if denominator < 0 else torch.clamp(denominator, min=eps)
 
-    return (mutual_info - expected_mutual_info) / denominator
+    # Clamp the numerator the same way, so that a perfect match whose expected mutual information equals
+    # the maximum (e.g. two relabeled all-singleton partitions) gives eps / eps = 1 instead of 0 / eps = 0.
+    numerator = mutual_info - expected_mutual_info
+    numerator = torch.clamp(numerator, max=-eps) if numerator < 0 else torch.clamp(numerator, min=eps)
+
+    return numerator / denominator
 
 
 def expected_mutual_info_score(contingency: Tensor, n_samples: int) -> Tensor:
