@@ -128,6 +128,66 @@ def _spatial_distortion_index_update(
     return preds, ms, pan, pan_lr
 
 
+def _spatial_distortion_index_uqi_maps(
+    preds: Tensor,
+    ms: Tensor,
+    pan: Tensor,
+    pan_lr: Optional[Tensor] = None,
+    window_size: int = 7,
+) -> tuple[Tensor, Tensor]:
+    """Compute the per-band UQI maps that Spatial Distortion Index averages.
+
+    Returns two tensors of shape ``(C, N)``: the flattened UQI maps of ``ms`` against the degraded ``pan`` and of
+    ``preds`` against ``pan``. Maps from inputs of different spatial sizes can be concatenated along the last dimension.
+
+    """
+    length = preds.shape[1]
+
+    ms_h, ms_w = ms.shape[-2:]
+    if window_size >= ms_h or window_size >= ms_w:
+        raise ValueError(
+            f"Expected `window_size` to be smaller than dimension of `ms`. Got window_size: {window_size}."
+        )
+
+    if pan_lr is None:
+        if not _TORCHVISION_AVAILABLE:
+            raise ValueError(
+                "When `pan_lr` is not provided as input to metric Spatial distortion index, torchvision should be "
+                "installed. Please install with `pip install torchvision` or `pip install torchmetrics[image]`."
+            )
+        from torchvision.transforms.functional import resize
+
+        from torchmetrics.functional.image.utils import _uniform_filter
+
+        pan_degraded = _uniform_filter(pan, window_size=window_size)
+        pan_degraded = resize(pan_degraded, size=ms.shape[-2:], antialias=False)
+    else:
+        pan_degraded = pan_lr
+
+    m1 = torch.stack([
+        universal_image_quality_index(ms[:, i : i + 1], pan_degraded[:, i : i + 1], reduction="none").flatten()
+        for i in range(length)
+    ])
+    m2 = torch.stack([
+        universal_image_quality_index(preds[:, i : i + 1], pan[:, i : i + 1], reduction="none").flatten()
+        for i in range(length)
+    ])
+    # Summing many float16 UQI values near 1 overflows, so low-precision maps are returned as float32.
+    dtype = torch.promote_types(m1.dtype, torch.float32)
+    return m1.to(dtype), m2.to(dtype)
+
+
+def _spatial_distortion_index_reduce(
+    m1: Tensor,
+    m2: Tensor,
+    norm_order: int = 1,
+    reduction: Literal["elementwise_mean", "sum", "none"] = "elementwise_mean",
+) -> Tensor:
+    """Reduce the per-band means of the two UQI maps (shape ``(C,)`` each) to the Spatial Distortion Index."""
+    diff = (m1 - m2).abs() ** norm_order
+    return reduce(diff, reduction) ** (1 / norm_order)
+
+
 def _spatial_distortion_index_compute(
     preds: Tensor,
     ms: Tensor,
@@ -169,37 +229,8 @@ def _spatial_distortion_index_compute(
         tensor(0.0090)
 
     """
-    length = preds.shape[1]
-
-    ms_h, ms_w = ms.shape[-2:]
-    if window_size >= ms_h or window_size >= ms_w:
-        raise ValueError(
-            f"Expected `window_size` to be smaller than dimension of `ms`. Got window_size: {window_size}."
-        )
-
-    if pan_lr is None:
-        if not _TORCHVISION_AVAILABLE:
-            raise ValueError(
-                "When `pan_lr` is not provided as input to metric Spatial distortion index, torchvision should be "
-                "installed. Please install with `pip install torchvision` or `pip install torchmetrics[image]`."
-            )
-        from torchvision.transforms.functional import resize
-
-        from torchmetrics.functional.image.utils import _uniform_filter
-
-        pan_degraded = _uniform_filter(pan, window_size=window_size)
-        pan_degraded = resize(pan_degraded, size=ms.shape[-2:], antialias=False)
-    else:
-        pan_degraded = pan_lr
-
-    m1 = torch.zeros(length, device=preds.device)
-    m2 = torch.zeros(length, device=preds.device)
-
-    for i in range(length):
-        m1[i] = universal_image_quality_index(ms[:, i : i + 1], pan_degraded[:, i : i + 1])
-        m2[i] = universal_image_quality_index(preds[:, i : i + 1], pan[:, i : i + 1])
-    diff = (m1 - m2).abs() ** norm_order
-    return reduce(diff, reduction) ** (1 / norm_order)
+    m1, m2 = _spatial_distortion_index_uqi_maps(preds, ms, pan, pan_lr, window_size)
+    return _spatial_distortion_index_reduce(m1.mean(dim=-1), m2.mean(dim=-1), norm_order, reduction)
 
 
 def spatial_distortion_index(
