@@ -126,3 +126,36 @@ def _adjust_alternative_to_scipy(alternative):
     if alternative is not None and not compare_version("scipy", operator.ge, "1.8.0"):
         return "two-sided"
     return alternative
+
+
+@pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])
+def test_kendall_small_p_value(alternative):
+    """A representable tail probability should agree with the asymptotic reference."""
+    preds = torch.arange(30, dtype=torch.float32)
+    target = -preds if alternative == "less" else preds
+    _, actual = kendall_rank_corrcoef(preds, target, t_test=True, alternative=alternative)
+    _, expected = kendalltau(preds.numpy(), target.numpy(), method="asymptotic")
+    if alternative != "two-sided":
+        expected /= 2
+    assert actual.item() == pytest.approx(expected, rel=1e-5, abs=0)
+
+
+@pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])
+def test_kendall_small_p_value_float64(alternative):
+    """Float64 inputs should keep tail probabilities that are below the float32 range."""
+    generator = torch.Generator().manual_seed(42)
+    preds = torch.arange(200, dtype=torch.float64)
+    target = preds + 20 * torch.randn(200, dtype=torch.float64, generator=generator)
+    if alternative == "less":
+        target = -target
+    _, actual = kendall_rank_corrcoef(preds, target, t_test=True, alternative=alternative)
+    _, expected = kendalltau(preds.numpy(), target.numpy(), method="asymptotic")
+    if alternative != "two-sided":
+        expected /= 2
+    assert expected < torch.finfo(torch.float32).tiny
+    assert actual.dtype == torch.float64
+    assert actual.item() > 0
+    assert actual.item() == pytest.approx(expected, rel=1e-8, abs=0)
+
+    _, actual_float32 = kendall_rank_corrcoef(preds.float(), target.float(), t_test=True, alternative=alternative)
+    assert actual_float32.dtype == torch.float32
