@@ -905,6 +905,44 @@ class TestMapProperties:
                     continue
                 assert torch.allclose(result_macro[key], result_micro[key])
 
+    @pytest.mark.parametrize("iou_type", [("bbox", "segm"), ("segm", "bbox")])
+    def test_average_micro_with_class_metrics_and_multiple_iou_types(self, iou_type, backend):
+        """Test that `average="micro"` is used for every iou type when class metrics are also requested.
+
+        Asking for class metrics should only add the per class values and leave the remaining values untouched.
+
+        """
+
+        def _add_masks(samples):
+            samples = deepcopy(samples)
+            for sample in samples:
+                masks = torch.zeros(len(sample["boxes"]), 70, 70, dtype=torch.bool)
+                for mask, box in zip(masks, (sample["boxes"] / 10).round().int()):
+                    mask[box[1] : box[3], box[0] : box[2]] = True
+                sample["masks"] = masks
+            return samples
+
+        preds = [sample for batch in _inputs["preds"] for sample in _add_masks(batch)]
+        target = [sample for batch in _inputs["target"] for sample in _add_masks(batch)]
+
+        results = {}
+        for class_metrics in [False, True]:
+            metric = MeanAveragePrecision(
+                iou_type=iou_type, average="micro", class_metrics=class_metrics, backend=backend
+            )
+            metric.update(preds, target)
+            results[class_metrics] = metric.compute()
+            functional_result = mean_average_precision(
+                preds, target, iou_type=iou_type, average="micro", class_metrics=class_metrics, backend=backend
+            )
+            for key, val in results[class_metrics].items():
+                torch.testing.assert_close(functional_result[key], val.squeeze() if val.numel() == 1 else val)
+
+        for key, val in results[False].items():
+            if "per_class" in key:
+                continue
+            assert torch.allclose(results[True][key], val), f"{key} changed when asking for class metrics"
+
     def test_many_detection_thresholds(self, backend):
         """Test how metric behaves when there are many detection thresholds.
 
