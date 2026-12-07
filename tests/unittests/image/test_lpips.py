@@ -127,6 +127,12 @@ def test_error_on_wrong_init():
         LearnedPerceptualImagePatchSimilarity(net_type="squeeze", reduction="invalid_option")
 
 
+def test_functional_error_on_wrong_net_type():
+    """Test the functional interface rejects an unknown backbone like the class does."""
+    with pytest.raises(ValueError, match="Argument `net_type` must be one of"):
+        learned_perceptual_image_patch_similarity(_inputs.img1[0], _inputs.img2[0], net_type="resnet")
+
+
 @pytest.mark.skipif(not _TORCHVISION_AVAILABLE, reason="test requires that torchvision is installed")
 @pytest.mark.parametrize(
     ("inp1", "inp2"),
