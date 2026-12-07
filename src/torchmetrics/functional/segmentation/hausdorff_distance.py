@@ -73,7 +73,9 @@ def hausdorff_distance(
             or ``"mixed"`` for one one-hot encoded and one index tensor
 
     Returns:
-        Hausdorff Distance for each class and batch element
+        Hausdorff Distance for each class and batch element. If a class is absent from both ``preds`` and ``target``
+        of a sample the distance is undefined and ``nan`` is returned for that entry (``inf`` is returned if the class
+        is only present in one of them).
 
     Example:
         >>> from torch import randint
@@ -103,5 +105,10 @@ def hausdorff_distance(
                 spacing=spacing,
                 symmetric=not directed,
             )
-            distances[b, c] = torch.max(dist) if directed else torch.max(dist[0].max(), dist[1].max())  # type: ignore
+            edge_dists = dist if isinstance(dist, tuple) else (dist,)
+            if all(d.numel() == 0 for d in edge_dists):
+                # class is absent from both preds and target, so the distance is undefined
+                distances[b, c] = torch.nan
+            else:
+                distances[b, c] = torch.stack([d.max() for d in edge_dists if d.numel() > 0]).max()
     return distances
