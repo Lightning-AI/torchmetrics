@@ -14,6 +14,7 @@
 from functools import partial
 from typing import NamedTuple
 
+import numpy as np
 import pytest
 import torch
 from skimage.metrics import structural_similarity
@@ -170,34 +171,41 @@ def test_uqi_different_dtype():
         universal_image_quality_index(pred_t, target_t)
 
 
-def test_uqi_unequal_kernel_size():
+def _reference_uqi_map(preds, target, kernel_size, sigma):
+    """Compute UQI with a gaussian window placed at every position where it fits inside the image."""
+    preds, target = preds.double().numpy(), target.double().numpy()
+    gauss = [np.exp(-(((np.arange(k) - (k - 1) / 2) / s) ** 2) / 2) for k, s in zip(kernel_size, sigma)]
+    window = np.outer(gauss[0] / gauss[0].sum(), gauss[1] / gauss[1].sum())
+    out_h, out_w = preds.shape[2] - kernel_size[0] + 1, preds.shape[3] - kernel_size[1] + 1
+    uqi_map = np.zeros((*preds.shape[:2], out_h, out_w))
+    for i in range(out_h):
+        for j in range(out_w):
+            p = preds[:, :, i : i + kernel_size[0], j : j + kernel_size[1]]
+            t = target[:, :, i : i + kernel_size[0], j : j + kernel_size[1]]
+            mu_p, mu_t = (p * window).sum((2, 3)), (t * window).sum((2, 3))
+            var_p = np.clip((p * p * window).sum((2, 3)) - mu_p**2, 0, None)
+            var_t = np.clip((t * t * window).sum((2, 3)) - mu_t**2, 0, None)
+            cov = (p * t * window).sum((2, 3)) - mu_p * mu_t
+            uqi_map[:, :, i, j] = 4 * mu_p * mu_t * cov / ((mu_p**2 + mu_t**2) * (var_p + var_t) + np.finfo(float).eps)
+    return uqi_map
+
+
+@pytest.mark.parametrize(
+    ("kernel_size", "sigma"),
+    [((3, 5), (1.5, 1.5)), ((5, 3), (1.5, 1.5)), ((11, 5), (1.5, 1.0)), ((1, 7), (1.5, 1.5))],
+)
+def test_uqi_unequal_kernel_size(kernel_size, sigma):
     """Test the case where kernel_size[0] != kernel_size[1]."""
-    preds = torch.tensor([
-        [
-            [
-                [1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0],
-                [1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0],
-                [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-                [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0],
-                [0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                [1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0],
-            ]
-        ]
-    ])
-    target = torch.tensor([
-        [
-            [
-                [1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0],
-                [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0],
-                [1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0],
-                [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0],
-                [1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0],
-                [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0],
-            ]
-        ]
-    ])
-    # kernel order matters
-    torch.allclose(universal_image_quality_index(preds, target, kernel_size=(3, 5)), torch.tensor(0.10662283))
-    torch.allclose(universal_image_quality_index(preds, target, kernel_size=(5, 3)), torch.tensor(0.10662283))
+    preds = torch.rand(2, 3, 16, 20, dtype=torch.float64)
+    target = (0.7 * preds + 0.3 * torch.rand_like(preds)).clamp(0, 1)
+    reference = _reference_uqi_map(preds, target, kernel_size, sigma)
+
+    # kernel order matters, the first size belongs to the height and the second one to the width
+    uqi_map = universal_image_quality_index(preds, target, kernel_size, sigma, reduction="none")
+    assert uqi_map.shape == reference.shape
+    assert np.allclose(uqi_map.numpy(), reference, atol=1e-6)
+    assert np.allclose(universal_image_quality_index(preds, target, kernel_size, sigma).item(), reference.mean())
+
+    metric = UniversalImageQualityIndex(kernel_size, sigma)
+    metric.update(preds, target)
+    assert np.allclose(metric.compute().item(), reference.mean())
