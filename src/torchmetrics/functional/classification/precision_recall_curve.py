@@ -85,11 +85,17 @@ def _binary_clf_curve(
 def _adjust_threshold_arg(
     thresholds: Optional[Union[int, list[float], Tensor]] = None, device: Optional[torch.device] = None
 ) -> Optional[Tensor]:
-    """Convert threshold arg for list and int to tensor format."""
+    """Convert threshold arg for int, list and tensor to a sorted tensor.
+
+    User provided thresholds are sorted in ascending order, because the binned curve computations rely on that order.
+
+    """
     if isinstance(thresholds, int):
         return torch.linspace(0, 1, thresholds, device=device)
     if isinstance(thresholds, list):
-        return torch.tensor(thresholds, device=device)
+        thresholds = torch.tensor(thresholds, device=device)
+    if isinstance(thresholds, Tensor):
+        return thresholds.detach().sort().values
     return thresholds
 
 
