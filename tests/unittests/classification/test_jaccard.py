@@ -420,6 +420,43 @@ def test_jaccard_index_zero_division():
     assert torch.isclose(result, torch.tensor(expected)), f"Expected {expected}, but got {result}"
 
 
+@pytest.mark.parametrize("zero_division", [0.0, 1.0])
+def test_jaccard_index_zero_weight_average(zero_division):
+    """Averaging with no class support should use ``zero_division`` instead of returning NaN."""
+    multilabel_preds = torch.tensor([[1, 0, 1], [0, 1, 0]])
+    multilabel_target = torch.zeros_like(multilabel_preds)
+    functional_result = multilabel_jaccard_index(
+        multilabel_preds,
+        multilabel_target,
+        num_labels=3,
+        average="weighted",
+        zero_division=zero_division,
+    )
+    module_result = MultilabelJaccardIndex(num_labels=3, average="weighted", zero_division=zero_division)(
+        multilabel_preds, multilabel_target
+    )
+
+    multiclass_preds = torch.zeros(3, dtype=torch.long)
+    multiclass_target = torch.zeros_like(multiclass_preds)
+    multiclass_functional_result = multiclass_jaccard_index(
+        multiclass_preds,
+        multiclass_target,
+        num_classes=3,
+        average="macro",
+        ignore_index=0,
+        zero_division=zero_division,
+    )
+    multiclass_module_result = MulticlassJaccardIndex(
+        num_classes=3, average="macro", ignore_index=0, zero_division=zero_division
+    )(multiclass_preds, multiclass_target)
+
+    expected = torch.tensor(zero_division)
+    torch.testing.assert_close(functional_result, expected)
+    torch.testing.assert_close(module_result, expected)
+    torch.testing.assert_close(multiclass_functional_result, expected)
+    torch.testing.assert_close(multiclass_module_result, expected)
+
+
 @pytest.mark.parametrize(
     ("metric", "kwargs"),
     [
