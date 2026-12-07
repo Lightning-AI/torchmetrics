@@ -98,5 +98,8 @@ def jensen_shannon_divergence(
         tensor(0.0225)
 
     """
+    allowed_reduction = ["mean", "sum", "none", None]
+    if reduction not in allowed_reduction:
+        raise ValueError(f"Expected argument `reduction` to be one of {allowed_reduction} but got {reduction}")
     measures, total = _jsd_update(p, q, log_prob)
     return _jsd_compute(measures, total, reduction)
