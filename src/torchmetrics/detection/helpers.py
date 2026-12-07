@@ -388,7 +388,7 @@ class CocoBackend:
         detection_scores: List[Tensor],
         name: str = "tm_map_input",
         iou_type: Union[Literal["bbox", "segm"], tuple[Literal["bbox", "segm"], ...]] = ("bbox",),
-        average: Literal["macro", "micro"] = "micro",
+        average: Literal["macro", "micro"] = "macro",
     ) -> None:
         """Utility function for converting the input for mAP metric to coco format and saving it to a json file.
 
