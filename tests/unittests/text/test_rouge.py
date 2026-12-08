@@ -12,7 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import random
 import re
+import string
 from collections.abc import Sequence
 from functools import partial
 from typing import Callable, Union
@@ -22,7 +24,7 @@ import torch
 from torch import Tensor
 from typing_extensions import Literal
 
-from torchmetrics.functional.text.rouge import rouge_score
+from torchmetrics.functional.text.rouge import _default_normalizer, rouge_score
 from torchmetrics.text.rouge import ROUGEScore
 from torchmetrics.utilities.imports import _NLTK_AVAILABLE, _ROUGE_SCORE_AVAILABLE
 from unittests._helpers import skip_on_connection_issues
@@ -325,3 +327,86 @@ def test_rouge_score_accumulate_best(preds, references, expected_scores):
         assert torch.isclose(result[key], torch.tensor(expected_scores[key])), (
             f"Expected {expected_scores[key]} for {key}, but got {result[key]}"
         )
+
+
+_NON_LATIN_TEXTS = [
+    "आपका खाता आज बंद हो जाएगा",  # Hindi
+    "നിങ്ങളുടെ അക്കൗണ്ട് ഇന്ന് ബ്ലോക്ക് ആകും",  # Malayalam
+    "سيتم حظر حسابك اليوم",  # Arabic
+    "\u0412\u0430\u0448 \u0430\u043a\u043a\u0430\u0443\u043d\u0442",  # Russian
+    "您的账户今天将被冻结",  # Chinese
+    "アカウントは今日ロックされます",  # Japanese
+]
+
+
+@pytest.mark.parametrize("text", _NON_LATIN_TEXTS)
+def test_rouge_non_latin_identical_texts(text):
+    """Identical texts in non-Latin scripts used to score 0, because only ``[a-z0-9]`` survived normalization."""
+    result = rouge_score(text, text, rouge_keys=("rouge1", "rouge2", "rougeL"))
+    for key in ("rouge1_fmeasure", "rouge2_fmeasure", "rougeL_fmeasure"):
+        assert result[key] == pytest.approx(1.0), key
+
+
+def test_rouge_non_latin_shared_english_word():
+    """Two different texts that share only an embedded English word used to score 1."""
+    result = rouge_score("आपका KYC आज बंद", "मौसम KYC अच्छा रहेगा", rouge_keys=("rouge1", "rougeL"))
+    assert result["rouge1_fmeasure"] < 0.5
+    assert result["rougeL_fmeasure"] < 0.5
+
+
+def test_rouge_non_latin_partial_overlap():
+    """Partial overlap in Devanagari gets a score between 0 and 1."""
+    result = rouge_score("आपका खाता आज बंद हो जाएगा", "आपका खाता कल बंद होगा", rouge_keys="rouge1")
+    assert 0.0 < result["rouge1_fmeasure"] < 1.0
+
+
+def test_rouge_non_latin_class_interface():
+    """The module interface uses the same default normalizer."""
+    result = ROUGEScore(rouge_keys="rouge1")("您的账户今天将被冻结", "您的账户今天将被冻结")
+    assert result["rouge1_fmeasure"] == pytest.approx(1.0)
+
+
+def test_rouge_custom_tokenizer_receives_non_latin_text():
+    """A custom tokenizer is applied after the default normalizer, which used to remove all non-Latin text."""
+    result = rouge_score(
+        "您的账户今天将被冻结",
+        "您的账户今天将被冻结",
+        rouge_keys="rouge1",
+        tokenizer=lambda text: list(text.replace(" ", "")),
+    )
+    assert result["rouge1_fmeasure"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("composed", "decomposed"),
+    [
+        ("caf\u00e9 au lait", "cafe\u0301 au lait"),
+        ("\u0d15\u0d4a\u0d32\u0d4d\u0d32\u0d02", "\u0d15\u0d46\u0d3e\u0d32\u0d4d\u0d32\u0d02"),
+    ],
+)
+def test_rouge_composed_and_decomposed_text_match(composed, decomposed):
+    """Text is normalized to NFC, so composed and decomposed spellings of the same word match."""
+    assert rouge_score(composed, decomposed, rouge_keys="rouge1")["rouge1_fmeasure"] == pytest.approx(1.0)
+
+
+def test_rouge_default_normalizer_scripts():
+    """Combining marks and ZWNJ/ZWJ stay inside words, and Han characters and kana are separated by spaces."""
+    assert _default_normalizer("मुझे क्या").split() == ["मुझे", "क्या"]
+    # "I want to go" in Persian, with a ZWNJ inside the first word
+    persian = [
+        "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+        "\u0628\u0631\u0648\u0645",
+    ]
+    assert _default_normalizer(" ".join(persian)).split() == persian
+    assert _default_normalizer("您的账户").split() == ["您", "的", "账", "户"]
+    assert _default_normalizer("\u200c a").split() == ["a"]
+
+
+def test_rouge_default_normalizer_matches_ascii_regex():
+    """For ASCII text the default normalizer gives the same tokens as rouge-score's ``[a-z0-9]`` normalization."""
+    rng = random.Random(0)  # noqa: S311
+    alphabet = string.ascii_letters + string.digits + string.punctuation + " \t\n" * 4
+    texts = ["".join(rng.choice(alphabet) for _ in range(rng.randint(0, 60))) for _ in range(2000)]
+    texts += [*_inputs_single_sentence_single_reference.preds, *_inputs_single_sentence_single_reference.target]
+    for text in texts:
+        assert _default_normalizer(text).split() == re.sub(r"[^a-z0-9]+", " ", text.lower()).split(), repr(text)
