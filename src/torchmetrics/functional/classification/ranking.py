@@ -192,12 +192,15 @@ def _multilabel_ranking_loss_update(preds: Tensor, target: Tensor) -> tuple[Tens
     num_preds, num_labels = preds.shape
     relevant = target == 1
     num_relevant = relevant.sum(dim=1)
+    # Labels set to ``ignore_index`` are neither relevant nor irrelevant
+    num_irrelevant = (target == 0).sum(dim=1)
 
-    # Ignore instances where number of true labels is 0 or n_labels
-    mask = (num_relevant > 0) & (num_relevant < num_labels)
+    # Ignore instances without any relevant or without any irrelevant label
+    mask = (num_relevant > 0) & (num_irrelevant > 0)
     preds = preds[mask]
     relevant = relevant[mask]
     num_relevant = num_relevant[mask]
+    num_irrelevant = num_irrelevant[mask]
 
     # Nothing is relevant
     if len(preds) == 0:
@@ -206,7 +209,7 @@ def _multilabel_ranking_loss_update(preds: Tensor, target: Tensor) -> tuple[Tens
     inverse = preds.argsort(dim=1).argsort(dim=1)
     per_label_loss = ((num_labels - inverse) * relevant).to(torch.float32)
     correction = 0.5 * num_relevant * (num_relevant + 1)
-    denom = num_relevant * (num_labels - num_relevant)
+    denom = num_relevant * num_irrelevant
     loss = (per_label_loss.sum(dim=1) - correction) / denom
     return loss.sum(), num_preds
 
