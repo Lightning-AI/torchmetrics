@@ -154,3 +154,31 @@ def test_multilabel_ranking_loss_counts_samples_without_label_pairs():
     metric.update(preds[:2], target[:2])
     metric.update(preds[2:], target[2:])
     assert metric.compute().item() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("ignore_index", [-1, 2])
+def test_multilabel_ranking_loss_ignore_index(ignore_index):
+    """Labels set to ``ignore_index`` must not count as irrelevant labels in the ranking loss."""
+    # one relevant label ranked below one irrelevant label, the third label is ignored: every pair is misordered
+    preds = torch.tensor([[0.2, 0.9, 0.5]])
+    target = torch.tensor([[1, 0, ignore_index]])
+    result = multilabel_ranking_loss(preds, target, num_labels=3, ignore_index=ignore_index)
+    assert result.item() == 1.0
+
+    generator = torch.Generator().manual_seed(42)
+    preds = torch.rand(20, 5, generator=generator)
+    target = torch.randint(0, 2, (20, 5), generator=generator)
+    target[torch.rand(20, 5, generator=generator) < 0.3] = ignore_index
+    keep = target != ignore_index
+    # sklearn's reference applied to each sample with its ignored labels dropped
+    expected = np.mean([
+        sk_label_ranking_loss(t[k][None].numpy(), p[k][None].numpy()) for p, t, k in zip(preds, target, keep)
+    ])
+
+    result = multilabel_ranking_loss(preds, target, num_labels=5, ignore_index=ignore_index)
+    assert result.item() == pytest.approx(expected)
+
+    metric = MultilabelRankingLoss(num_labels=5, ignore_index=ignore_index)
+    metric.update(preds[:10], target[:10])
+    metric.update(preds[10:], target[10:])
+    assert metric.compute().item() == pytest.approx(expected)
