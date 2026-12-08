@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed malformed LaTeX in `CLIPScore` and `HausdorffDistance` docstring math so it renders correctly ([#3427](https://github.com/Lightning-AI/torchmetrics/pull/3427))
 
+- Fixed eager `torchvision` import in `arniqa` and `dists` that could trigger a partially-initialized-module circular import ([#3432](https://github.com/Lightning-AI/torchmetrics/pull/3432))
 - Fixed `PerceptualPathLength` ignoring the `batch_size` argument, which left it running at the functional default of 64 ([#3482](https://github.com/Lightning-AI/torchmetrics/pull/3482))
 
 
