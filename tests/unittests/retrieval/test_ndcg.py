@@ -212,3 +212,26 @@ def test_corner_case_with_tied_scores():
             retrieval_normalized_dcg(preds, target, top_k=k),
             torch.tensor([ndcg_score(target, preds, k=k)], dtype=torch.float32),
         )
+
+
+@pytest.mark.parametrize(
+    "target",
+    [torch.tensor([-3, 1, 0, 2, -1]), torch.tensor([-1, -2, -1, -3, -1]), torch.tensor([-1.0, 1.0, 0.0, 2.0, 0.0])],
+)
+def test_negative_target_raises(target: Tensor):
+    """Negative relevance targets are rejected, as in sklearn's `ndcg_score` (issue #3621)."""
+    preds = torch.tensor([5.0, 4.0, 3.0, 2.0, 1.0])
+    with pytest.raises(ValueError, match="`target` must contain non-negative values"):
+        retrieval_normalized_dcg(preds, target)
+
+    metric = RetrievalNormalizedDCG()
+    with pytest.raises(ValueError, match="`target` must contain non-negative values"):
+        metric.update(preds, target, indexes=torch.zeros(5, dtype=torch.long))
+
+
+def test_negative_ignore_index_still_allowed():
+    """A negative `ignore_index` is removed before validation and must keep working."""
+    preds = torch.tensor([5.0, 4.0, 3.0, 2.0, 1.0])
+    metric = RetrievalNormalizedDCG(ignore_index=-1)
+    result = metric(preds, torch.tensor([3, 1, 0, 2, -1]), indexes=torch.zeros(5, dtype=torch.long))
+    assert torch.allclose(result, retrieval_normalized_dcg(preds[:4], torch.tensor([3, 1, 0, 2])))

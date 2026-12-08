@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed `RetrievalNormalizedDCG` and `retrieval_normalized_dcg` returning scores outside `[0, 1]` for negative relevance targets, which now raise a `ValueError` as in scikit-learn's `ndcg_score` ([#3621](https://github.com/Lightning-AI/torchmetrics/issues/3621))
+
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
 - Fixed `Metric` syncing deadlocking for `dist_reduce_fx=None` list states when ranks hold a different number of entries, which now raises an error instead ([#3503](https://github.com/Lightning-AI/torchmetrics/pull/3503))
