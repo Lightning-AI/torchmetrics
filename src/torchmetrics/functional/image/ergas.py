@@ -68,6 +68,8 @@ def _ergas_compute(
         tensor(10.)
 
     """
+    if not (ratio > 0) or ratio == float("inf"):
+        raise ValueError(f"Expected argument `ratio` to be a positive finite number, but got {ratio}.")
     b, c, h, w = preds.shape
     preds = preds.reshape(b, c, h * w)
     target = target.reshape(b, c, h * w)
