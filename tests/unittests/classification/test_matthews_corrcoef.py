@@ -410,3 +410,41 @@ def test_matthews_corrcoef_reduce():
     out_fn_zero = _matthews_corrcoef_reduce(confmat_fn_zero)
     assert out_fn_zero != 0
     assert not torch.isnan(out_fn_zero)
+
+
+@pytest.mark.parametrize("average", ["micro", "macro", "weighted", "none"])
+def test_multilabel_matthews_corrcoef_average(average):
+    """Per-label reductions match sklearn MCC computed per label (issue #3363)."""
+    rng = np.random.default_rng(0)
+    target = (rng.random((200, 4)) < np.array([0.5, 0.1, 0.02, 0.3])).astype(int)
+    preds = (rng.random((200, 4)) < np.array([0.5, 0.1, 0.02, 0.3])).astype(int)
+    preds[:, 0] = target[:, 0]
+    preds[::10, 0] = 1 - preds[::10, 0]
+
+    per_label = np.array([sk_matthews_corrcoef(target[:, i], preds[:, i]) for i in range(4)])
+    support = target.sum(axis=0)
+    expected = {
+        "macro": per_label.mean(),
+        "weighted": np.average(per_label, weights=support),
+        "none": per_label,
+    }.get(average)
+
+    preds_t, target_t = torch.tensor(preds), torch.tensor(target)
+    functional = multilabel_matthews_corrcoef(preds_t, target_t, num_labels=4, average=average)
+    metric = MultilabelMatthewsCorrCoef(num_labels=4, average=average)(preds_t, target_t)
+    torch.testing.assert_close(functional, metric)
+    if average == "micro":
+        # default behaviour is unchanged: confusion matrices are summed over labels first
+        torch.testing.assert_close(functional, multilabel_matthews_corrcoef(preds_t, target_t, num_labels=4))
+    else:
+        np.testing.assert_allclose(functional.numpy(), expected, atol=1e-6)
+
+
+def test_multilabel_matthews_corrcoef_invalid_average():
+    """An unknown `average` raises for both the functional and the class."""
+    preds = torch.tensor([[0, 1], [1, 0]])
+    target = torch.tensor([[0, 1], [0, 1]])
+    with pytest.raises(ValueError, match="`average` has to be one of"):
+        multilabel_matthews_corrcoef(preds, target, num_labels=2, average="samples")
+    with pytest.raises(ValueError, match="`average` has to be one of"):
+        MultilabelMatthewsCorrCoef(num_labels=2, average="samples")

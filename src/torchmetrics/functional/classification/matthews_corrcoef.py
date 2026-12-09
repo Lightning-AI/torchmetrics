@@ -88,6 +88,31 @@ def _matthews_corrcoef_reduce(confmat: Tensor) -> Tensor:
     return numerator / torch.sqrt(denom)
 
 
+def _multilabel_matthews_corrcoef_reduce(
+    confmat: Tensor, average: Literal["micro", "macro", "weighted", "none"] = "micro"
+) -> Tensor:
+    """Reduce per-label confusion matrices of shape (num_labels, 2, 2) into the MCC score.
+
+    ``micro`` sums the confusion matrices over labels first (the historical behaviour);
+    ``macro`` averages the per-label scores; ``weighted`` averages them weighted by each
+    label's support (``tp + fn``); ``none`` returns the per-label scores.
+
+    """
+    if average not in ("micro", "macro", "weighted", "none"):
+        raise ValueError(f"`average` has to be one of 'micro', 'macro', 'weighted' or 'none', got {average}.")
+    if average == "micro":
+        return _matthews_corrcoef_reduce(confmat)
+    scores = torch.stack([_matthews_corrcoef_reduce(confmat[i]) for i in range(confmat.shape[0])])
+    if average == "none":
+        return scores
+    if average == "macro":
+        return scores.mean()
+    support = (confmat[:, 1, 1] + confmat[:, 1, 0]).to(scores.dtype)
+    if support.sum() == 0:
+        return scores.mean()
+    return (scores * support).sum() / support.sum()
+
+
 def binary_matthews_corrcoef(
     preds: Tensor,
     target: Tensor,
@@ -204,6 +229,7 @@ def multilabel_matthews_corrcoef(
     threshold: float = 0.5,
     ignore_index: Optional[int] = None,
     validate_args: bool = True,
+    average: Literal["micro", "macro", "weighted", "none"] = "micro",
 ) -> Tensor:
     r"""Calculate `Matthews correlation coefficient`_ for multilabel tasks.
 
@@ -227,6 +253,13 @@ def multilabel_matthews_corrcoef(
             Specifies a target value that is ignored and does not contribute to the metric calculation
         validate_args: bool indicating if input arguments and tensors should be validated for correctness.
             Set to ``False`` for faster computations.
+        average: Defines the reduction that is applied over labels:
+
+            - ``micro``: sum the per-label confusion matrices first, then calculate the score (default)
+            - ``macro``: calculate the score for each label and average them
+            - ``weighted``: calculate the score for each label and compute the weighted average using
+              their support
+            - ``none``: return the score for each label, shape ``(num_labels,)``
 
     Example (preds is int tensor):
         >>> from torch import tensor
@@ -249,7 +282,7 @@ def multilabel_matthews_corrcoef(
         _multilabel_confusion_matrix_tensor_validation(preds, target, num_labels, ignore_index)
     preds, target = _multilabel_confusion_matrix_format(preds, target, num_labels, threshold, ignore_index)
     confmat = _multilabel_confusion_matrix_update(preds, target, num_labels)
-    return _matthews_corrcoef_reduce(confmat)
+    return _multilabel_matthews_corrcoef_reduce(confmat, average)
 
 
 def matthews_corrcoef(
@@ -261,6 +294,7 @@ def matthews_corrcoef(
     num_labels: Optional[int] = None,
     ignore_index: Optional[int] = None,
     validate_args: bool = True,
+    average: Literal["micro", "macro", "weighted", "none"] = "micro",
 ) -> Tensor:
     r"""Calculate `Matthews correlation coefficient`_ .
 
@@ -291,5 +325,5 @@ def matthews_corrcoef(
     if task == ClassificationTask.MULTILABEL:
         if not isinstance(num_labels, int):
             raise ValueError(f"`num_labels` is expected to be `int` but `{type(num_labels)} was passed.`")
-        return multilabel_matthews_corrcoef(preds, target, num_labels, threshold, ignore_index, validate_args)
+        return multilabel_matthews_corrcoef(preds, target, num_labels, threshold, ignore_index, validate_args, average)
     raise ValueError(f"Not handled value: {task}")
