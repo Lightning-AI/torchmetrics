@@ -165,3 +165,13 @@ def test_psnr_uint_dtype():
     psnr = peak_signal_noise_ratio(preds, target, data_range=255.0)
     prnr2 = peak_signal_noise_ratio(preds.float(), target.float(), data_range=255.0)
     assert torch.allclose(psnr, prnr2)
+
+
+@pytest.mark.parametrize("data_range", [0.0, -1.0, float("nan"), float("inf"), (1.0, 1.0), (1.0, 0.0)])
+def test_psnr_invalid_data_range(data_range):
+    """Check that a non-positive or reversed ``data_range`` raises instead of returning NaN/-inf."""
+    preds, target = _inputs[0].preds, _inputs[0].target
+    with pytest.raises(ValueError, match="data_range"):
+        peak_signal_noise_ratio(preds, target, data_range=data_range)
+    with pytest.raises(ValueError, match="data_range"):
+        PeakSignalNoiseRatio(data_range=data_range)

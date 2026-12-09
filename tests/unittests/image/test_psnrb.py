@@ -144,3 +144,14 @@ def test_error_on_invalid_block_size(block_size):
     """Test that non-positive or non-integer block_size raises ValueError."""
     with pytest.raises(ValueError, match="block_size"):
         PeakSignalNoiseRatioWithBlockedEffect(data_range=1.0, block_size=block_size)
+
+
+@pytest.mark.parametrize("data_range", [0.0, -1.0, float("nan"), (1.0, 0.0)])
+def test_psnrb_invalid_data_range(data_range):
+    """Check that a non-positive or reversed ``data_range`` raises instead of silently scoring."""
+    preds = torch.rand(1, 1, 28, 28)
+    target = torch.rand(1, 1, 28, 28)
+    with pytest.raises(ValueError, match="data_range"):
+        peak_signal_noise_ratio_with_blocked_effect(preds, target, data_range=data_range)
+    with pytest.raises(ValueError, match="data_range"):
+        PeakSignalNoiseRatioWithBlockedEffect(data_range=data_range)

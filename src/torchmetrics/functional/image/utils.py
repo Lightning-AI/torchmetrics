@@ -1,9 +1,39 @@
+import math
 from collections.abc import Sequence
-from typing import Union
+from typing import Optional, Union
 
 import torch
 from torch import Tensor
 from torch.nn import functional as F  # noqa: N812
+
+
+def _check_data_range(data_range: Optional[Union[float, tuple[float, float]]]) -> None:
+    """Validate that ``data_range`` describes a positive, finite range.
+
+    Args:
+        data_range: the range of the data, either as a positive float or as a
+            ``(min, max)`` tuple with ``max > min``. ``None`` is allowed and
+            means the range is determined from the data.
+
+    Raises:
+        ValueError: if ``data_range`` is not positive and finite, or if a tuple
+            does not satisfy ``max > min``.
+
+    """
+    if data_range is None:
+        return
+    if isinstance(data_range, tuple):
+        if (
+            len(data_range) != 2
+            or not all(math.isfinite(float(v)) for v in data_range)
+            or data_range[1] <= data_range[0]
+        ):
+            raise ValueError(
+                "Expected argument `data_range` to be a tuple of two finite floats with the second "
+                f"value larger than the first, but got {data_range}."
+            )
+    elif not math.isfinite(float(data_range)) or float(data_range) <= 0:
+        raise ValueError(f"Expected argument `data_range` to be a positive, finite float, but got {data_range}.")
 
 
 def _gaussian(kernel_size: int, sigma: float, dtype: torch.dtype, device: Union[torch.device, str]) -> Tensor:

@@ -416,3 +416,12 @@ def test_ssim_reduction_none_ddp():
 
     """
     pytest.pool.map(partial(_run_ssim_ddp, world_size=NUM_PROCESSES), range(NUM_PROCESSES))
+
+
+@pytest.mark.parametrize("data_range", [0.0, -1.0, float("nan"), (1.0, 0.0)])
+def test_ssim_invalid_data_range(data_range):
+    """Check that a non-positive or reversed ``data_range`` raises instead of silently scoring."""
+    preds = torch.rand(1, 1, 16, 16)
+    target = torch.rand(1, 1, 16, 16)
+    with pytest.raises(ValueError, match="data_range"):
+        structural_similarity_index_measure(preds, target, data_range=data_range)

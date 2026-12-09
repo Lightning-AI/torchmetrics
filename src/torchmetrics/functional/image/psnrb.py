@@ -17,6 +17,8 @@ from typing import Union
 import torch
 from torch import Tensor, tensor
 
+from torchmetrics.functional.image.utils import _check_data_range
+
 
 def _compute_bef(x: Tensor, block_size: int = 8) -> Tensor:
     """Compute block effect.
@@ -131,6 +133,8 @@ def peak_signal_noise_ratio_with_blocked_effect(
         tensor(7.8402)
 
     """
+    _check_data_range(data_range)
+
     if isinstance(data_range, tuple):
         preds = torch.clamp(preds, min=data_range[0], max=data_range[1])
         target = torch.clamp(target, min=data_range[0], max=data_range[1])

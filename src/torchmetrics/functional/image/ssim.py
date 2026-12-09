@@ -19,7 +19,12 @@ from torch import Tensor
 from torch.nn import functional as F  # noqa: N812
 from typing_extensions import Literal
 
-from torchmetrics.functional.image.utils import _gaussian_kernel_2d, _gaussian_kernel_3d, _reflection_pad_3d
+from torchmetrics.functional.image.utils import (
+    _check_data_range,
+    _gaussian_kernel_2d,
+    _gaussian_kernel_3d,
+    _reflection_pad_3d,
+)
 from torchmetrics.utilities.checks import _check_same_shape
 from torchmetrics.utilities.distributed import reduce
 
@@ -109,6 +114,8 @@ def _ssim_update(
 
     if any(y <= 0 for y in sigma):
         raise ValueError(f"Expected `sigma` to have positive number. Got {sigma}.")
+
+    _check_data_range(data_range)
 
     if data_range is None:
         data_range = max(preds.max() - preds.min(), target.max() - target.min()).item()
