@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `average` argument (`micro`/`macro`/`weighted`/`none`) to `MultilabelMatthewsCorrCoef` and `multilabel_matthews_corrcoef`, so the score can be averaged per label instead of only over the summed confusion matrices ([#3363](https://github.com/Lightning-AI/torchmetrics/issues/3363))
 - Added `Upper Face Dynamics Deviation (FDD)` metric to multimodal domain. ([#3097](https://github.com/Lightning-AI/torchmetrics/issues/3097))
 - Added `METEORScore` metric to the text package ([#3477](https://github.com/Lightning-AI/torchmetrics/pull/3477))
 

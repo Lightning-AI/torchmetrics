@@ -23,7 +23,10 @@ from torchmetrics.classification.confusion_matrix import (
     MulticlassConfusionMatrix,
     MultilabelConfusionMatrix,
 )
-from torchmetrics.functional.classification.matthews_corrcoef import _matthews_corrcoef_reduce
+from torchmetrics.functional.classification.matthews_corrcoef import (
+    _matthews_corrcoef_reduce,
+    _multilabel_matthews_corrcoef_reduce,
+)
 from torchmetrics.metric import Metric
 from torchmetrics.utilities.enums import ClassificationTask
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
@@ -283,6 +286,14 @@ class MultilabelMatthewsCorrCoef(MultilabelConfusionMatrix):
             Specifies a target value that is ignored and does not contribute to the metric calculation
         validate_args: bool indicating if input arguments and tensors should be validated for correctness.
             Set to ``False`` for faster computations.
+        average: Defines the reduction that is applied over labels:
+
+            - ``micro``: sum the per-label confusion matrices first, then calculate the score (default)
+            - ``macro``: calculate the score for each label and average them
+            - ``weighted``: calculate the score for each label and compute the weighted average using
+              their support
+            - ``none``: return the score for each label, shape ``(num_labels,)``
+
         kwargs: Additional keyword arguments, see :ref:`Metric kwargs` for more info.
 
     Example (preds is int tensor):
@@ -317,13 +328,17 @@ class MultilabelMatthewsCorrCoef(MultilabelConfusionMatrix):
         threshold: float = 0.5,
         ignore_index: Optional[int] = None,
         validate_args: bool = True,
+        average: Literal["micro", "macro", "weighted", "none"] = "micro",
         **kwargs: Any,
     ) -> None:
         super().__init__(num_labels, threshold, ignore_index, normalize=None, validate_args=validate_args, **kwargs)
+        if average not in ("micro", "macro", "weighted", "none"):
+            raise ValueError(f"`average` has to be one of 'micro', 'macro', 'weighted' or 'none', got {average}.")
+        self.average = average
 
     def compute(self) -> Tensor:
         """Compute metric."""
-        return _matthews_corrcoef_reduce(self.confmat)
+        return _multilabel_matthews_corrcoef_reduce(self.confmat, self.average)
 
     def plot(  # type: ignore[override]
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None
@@ -398,6 +413,7 @@ class MatthewsCorrCoef(_ClassificationTaskWrapper):
         num_labels: Optional[int] = None,
         ignore_index: Optional[int] = None,
         validate_args: bool = True,
+        average: Literal["micro", "macro", "weighted", "none"] = "micro",
         **kwargs: Any,
     ) -> Metric:
         """Initialize task metric."""
@@ -412,5 +428,5 @@ class MatthewsCorrCoef(_ClassificationTaskWrapper):
         if task == ClassificationTask.MULTILABEL:
             if not isinstance(num_labels, int):
                 raise ValueError(f"`num_labels` is expected to be `int` but `{type(num_labels)} was passed.`")
-            return MultilabelMatthewsCorrCoef(num_labels, threshold, **kwargs)
+            return MultilabelMatthewsCorrCoef(num_labels, threshold, average=average, **kwargs)
         raise ValueError(f"Not handled value: {task}")
