@@ -16,6 +16,11 @@ from itertools import combinations
 import torch
 from torch import Tensor
 
+from torchmetrics.functional.clustering.utils import (
+    _validate_intrinsic_cluster_data,
+    _validate_intrinsic_labels_to_samples,
+)
+
 
 def _dunn_index_update(data: Tensor, labels: Tensor, p: float) -> tuple[Tensor, Tensor]:
     """Update and return variables required to compute the Dunn index.
@@ -30,7 +35,15 @@ def _dunn_index_update(data: Tensor, labels: Tensor, p: float) -> tuple[Tensor, 
         max_intracluster_distance: max intracluster distances
 
     """
+    _validate_intrinsic_cluster_data(data, labels)
+    if data.shape[0] != labels.shape[0]:
+        raise ValueError(
+            f"Expected `data` and `labels` to have the same number of samples, but got {data.shape[0]} and "
+            f"{labels.shape[0]}."
+        )
+
     unique_labels, inverse_indices = labels.unique(return_inverse=True)
+    _validate_intrinsic_labels_to_samples(len(unique_labels), data.shape[0])
     clusters = [data[inverse_indices == label_idx] for label_idx in range(len(unique_labels))]
     centroids = [c.mean(dim=0) for c in clusters]
 

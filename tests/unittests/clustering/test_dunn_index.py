@@ -16,6 +16,7 @@ from itertools import combinations
 
 import numpy as np
 import pytest
+import torch
 
 from torchmetrics.clustering.dunn_index import DunnIndex
 from torchmetrics.functional.clustering.dunn_index import dunn_index
@@ -82,3 +83,18 @@ class TestDunnIndex(MetricTester):
             reference_metric=partial(_reference_np_dunn_index, p=p),
             p=p,
         )
+
+
+@pytest.mark.parametrize(
+    ("data", "labels"),
+    [
+        # a single cluster: no intercluster distance exists
+        (np.random.randn(4, 2), np.zeros(4, dtype=int)),
+        # every sample its own cluster: intracluster distance is always zero
+        (np.random.randn(4, 2), np.arange(4)),
+    ],
+)
+def test_dunn_index_invalid_number_of_clusters(data, labels):
+    """Check that degenerate clusterings raise ValueError, as in Davies-Bouldin/Calinski-Harabasz."""
+    with pytest.raises(ValueError, match="Number of detected clusters"):
+        dunn_index(torch.tensor(data, dtype=torch.float32), torch.tensor(labels))
