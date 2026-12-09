@@ -139,3 +139,13 @@ def test_error_on_invalid_type(metric_class=ErrorRelativeGlobalDimensionlessSynt
     metric = metric_class()
     with pytest.raises(TypeError, match="Expected `preds` and `target` to have the same data type.*"):
         metric(torch.randn([3, 16, 16]), torch.randn([3, 16, 16], dtype=torch.float64))
+
+
+@pytest.mark.parametrize("ratio", [0, -4, float("nan"), float("inf")])
+def test_error_on_invalid_ratio(ratio):
+    """A non-positive or non-finite resolution ratio must raise instead of returning a negative/NaN score."""
+    preds, target = torch.rand([1, 3, 8, 8]), torch.rand([1, 3, 8, 8])
+    with pytest.raises(ValueError, match="positive finite number"):
+        error_relative_global_dimensionless_synthesis(preds, target, ratio=ratio)
+    with pytest.raises(ValueError, match="positive finite number"):
+        ErrorRelativeGlobalDimensionlessSynthesis(ratio=ratio)(preds, target)
