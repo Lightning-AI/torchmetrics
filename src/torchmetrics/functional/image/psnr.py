@@ -17,6 +17,7 @@ import torch
 from torch import Tensor, tensor
 from typing_extensions import Literal
 
+from torchmetrics.functional.image.utils import _check_data_range
 from torchmetrics.utilities import rank_zero_warn, reduce
 
 
@@ -133,6 +134,8 @@ def peak_signal_noise_ratio(
         Half precision is only support on GPU for this metric.
 
     """
+    _check_data_range(data_range)
+
     if dim is None and reduction != "elementwise_mean":
         rank_zero_warn(f"The `reduction={reduction}` will not have any effect when `dim` is None.")
 

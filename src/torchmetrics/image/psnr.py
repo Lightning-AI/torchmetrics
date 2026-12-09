@@ -20,6 +20,7 @@ from torch import Tensor, tensor
 from typing_extensions import Literal
 
 from torchmetrics.functional.image.psnr import _psnr_compute, _psnr_update
+from torchmetrics.functional.image.utils import _check_data_range
 from torchmetrics.metric import Metric
 from torchmetrics.utilities import rank_zero_warn
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
@@ -87,6 +88,7 @@ class PeakSignalNoiseRatio(Metric):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        _check_data_range(data_range)
 
         if dim is None and reduction != "elementwise_mean":
             rank_zero_warn(f"The `reduction={reduction}` will not have any effect when `dim` is None.")

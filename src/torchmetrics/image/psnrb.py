@@ -18,6 +18,7 @@ import torch
 from torch import Tensor, tensor
 
 from torchmetrics.functional.image.psnrb import _psnrb_compute, _psnrb_update
+from torchmetrics.functional.image.utils import _check_data_range
 from torchmetrics.metric import Metric
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -79,6 +80,7 @@ class PeakSignalNoiseRatioWithBlockedEffect(Metric):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        _check_data_range(data_range)
         if not isinstance(block_size, int) or block_size < 1:
             raise ValueError(f"Argument `block_size` is expected to be a positive integer, but got {block_size!r}")
         self.block_size = block_size
