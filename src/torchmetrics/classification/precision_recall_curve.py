@@ -185,7 +185,7 @@ class BinaryPrecisionRecallCurve(Metric):
     def compute(self) -> tuple[Tensor, Tensor, Tensor]:
         """Compute metric."""
         state = (dim_zero_cat(self.preds), dim_zero_cat(self.target)) if self.thresholds is None else self.confmat
-        return _binary_precision_recall_curve_compute(state, self.thresholds)
+        return _binary_precision_recall_curve_compute(state, self.thresholds, normalization=self.normalization)
 
     def plot(
         self,

@@ -62,6 +62,7 @@ def _binary_roc_compute(
     state: Union[Tensor, tuple[Tensor, Tensor]],
     thresholds: Optional[Tensor],
     pos_label: int = 1,
+    normalization: Optional[Literal["sigmoid", "softmax"]] = "sigmoid",
 ) -> tuple[Tensor, Tensor, Tensor]:
     if isinstance(state, Tensor) and thresholds is not None:
         tps = state[:, 1, 1]
@@ -74,6 +75,10 @@ def _binary_roc_compute(
         fpr, tpr, thres = _add_roc_origin(fpr, tpr, thres)
     else:
         fps, tps, thres = _binary_clf_curve(preds=state[0], target=state[1], pos_label=pos_label)
+        if normalization is not None and ((state[0] < 0) | (state[0] > 1)).any():
+            # Logits are stored untransformed on the exact path; report thresholds on the
+            # probability scale as before when normalization is enabled.
+            thres = thres.sigmoid()
         # Add an extra threshold position to make sure that the curve starts at (0, 0)
         tps = torch.cat([torch.zeros(1, dtype=tps.dtype, device=tps.device), tps])
         fps = torch.cat([torch.zeros(1, dtype=fps.dtype, device=fps.device), fps])

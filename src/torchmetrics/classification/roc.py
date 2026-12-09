@@ -120,7 +120,7 @@ class BinaryROC(BinaryPrecisionRecallCurve):
     def compute(self) -> tuple[Tensor, Tensor, Tensor]:
         """Compute metric."""
         state = [dim_zero_cat(self.preds), dim_zero_cat(self.target)] if self.thresholds is None else self.confmat
-        return _binary_roc_compute(state, self.thresholds)  # type: ignore[arg-type]
+        return _binary_roc_compute(state, self.thresholds, normalization=self.normalization)  # type: ignore[arg-type]
 
     def plot(
         self,
