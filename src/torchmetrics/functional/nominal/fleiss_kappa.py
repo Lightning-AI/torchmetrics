@@ -38,6 +38,11 @@ def _fleiss_kappa_update(ratings: Tensor, mode: Literal["counts", "probs"] = "co
             "If argument ``mode`` is `counts`, ratings must have 2 dimensions with the format"
             " [n_samples, n_categories] and be none floating point."
         )
+    if mode == "counts" and (ratings < 0).any():
+        raise ValueError(
+            "If argument ``mode`` is `counts`, ratings must contain the number of raters that chose each"
+            " category and therefore cannot contain negative values."
+        )
     return ratings
 
 
