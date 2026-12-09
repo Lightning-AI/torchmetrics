@@ -196,3 +196,23 @@ def test_euclidean_translation_invariance(offset):
     y = torch.tensor([[1.0, 2.0], [4.0, 5.0]], dtype=torch.float64)
     expected = torch.cdist(x, y, compute_mode="donot_use_mm_for_euclid_dist")
     torch.testing.assert_close(pairwise_euclidean_distance(x + offset, y + offset), expected)
+
+
+@pytest.mark.parametrize("separate_target", [False, True])
+@pytest.mark.parametrize("outlier", [6e16, float("inf"), float("nan")])
+def test_euclidean_preserves_distances_between_finite_rows(outlier, separate_target):
+    """Unrelated rows should not affect distances between finite, nearby points."""
+    x = torch.tensor([[0.0], [1.0], [outlier]], dtype=torch.float64)
+    y = x[:2].clone() if separate_target else None
+    result = pairwise_euclidean_distance(x, y)
+    torch.testing.assert_close(result[:2, :2], x.new_tensor([[0.0, 1.0], [1.0, 0.0]]))
+
+
+def test_euclidean_zero_diagonal_preserves_backward():
+    """Masking a rectangular result must preserve gradients for the remaining distances."""
+    x = torch.tensor([[1.0], [2.0], [3.0]], dtype=torch.float64, requires_grad=True)
+    y = x.new_zeros(2, 1)
+    result = pairwise_euclidean_distance(x, y, zero_diagonal=True)
+    torch.testing.assert_close(result, x.new_tensor([[0.0, 1.0], [2.0, 0.0], [3.0, 3.0]]))
+    result.sum().backward()
+    torch.testing.assert_close(x.grad, x.new_tensor([[1.0], [1.0], [2.0]]))
