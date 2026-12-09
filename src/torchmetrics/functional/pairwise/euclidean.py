@@ -32,16 +32,16 @@ def _pairwise_euclidean_distance_update(
 
     """
     x, y, zero_diagonal = _check_input(x, y, zero_diagonal)
-    # upcast to float64 to prevent precision issues
-    _orig_dtype = x.dtype
+    output_dtype = x.dtype if x.is_floating_point() else torch.get_default_dtype()
     x = x.to(torch.float64)
     y = y.to(torch.float64)
-    x_norm = (x * x).sum(dim=1, keepdim=True)
-    y_norm = (y * y).sum(dim=1)
-    distance = (x_norm + y_norm - 2 * x.mm(y.T)).to(_orig_dtype)
+    # Computing differences directly avoids cancellation and isolates non-finite rows.
+    distance = torch.cdist(x, y, compute_mode="donot_use_mm_for_euclid_dist")
+    # The backward pass needs the original distances when the diagonal is masked.
+    distance = distance.to(output_dtype, copy=zero_diagonal)
     if zero_diagonal:
         distance.fill_diagonal_(0)
-    return distance.sqrt()
+    return distance
 
 
 def pairwise_euclidean_distance(
