@@ -291,6 +291,7 @@ def _binary_precision_recall_curve_compute(
     state: Union[Tensor, tuple[Tensor, Tensor]],
     thresholds: Optional[Tensor],
     pos_label: int = 1,
+    normalization: Optional[Literal["sigmoid", "softmax"]] = "sigmoid",
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Compute the final pr-curve.
 
@@ -309,9 +310,9 @@ def _binary_precision_recall_curve_compute(
         return precision, recall, thresholds
 
     fps, tps, thresholds = _binary_clf_curve(state[0], state[1], pos_label=pos_label)
-    if ((state[0] < 0) | (state[0] > 1)).any():
+    if normalization is not None and ((state[0] < 0) | (state[0] > 1)).any():
         # Logits are stored untransformed on the exact path; report thresholds on the
-        # probability scale as before.
+        # probability scale as before when normalization is enabled.
         thresholds = thresholds.sigmoid()
     precision = tps / (tps + fps)
     recall = tps / tps[-1]

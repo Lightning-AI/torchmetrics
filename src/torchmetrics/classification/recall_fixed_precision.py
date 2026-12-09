@@ -129,7 +129,9 @@ class BinaryRecallAtFixedPrecision(BinaryPrecisionRecallCurve):
     def compute(self) -> tuple[Tensor, Tensor]:  # type: ignore[override]
         """Compute metric."""
         state = (dim_zero_cat(self.preds), dim_zero_cat(self.target)) if self.thresholds is None else self.confmat
-        return _binary_recall_at_fixed_precision_compute(state, self.thresholds, self.min_precision)
+        return _binary_recall_at_fixed_precision_compute(
+            state, self.thresholds, self.min_precision, normalization=self.normalization
+        )
 
     def plot(  # type: ignore[override]
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None

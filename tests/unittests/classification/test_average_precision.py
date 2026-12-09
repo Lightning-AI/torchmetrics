@@ -450,8 +450,8 @@ def test_binary_average_precision_exact_path_logits_dtype_invariance():
     )
     for dtype in (torch.float32, torch.bfloat16):
         scores = logits.to(dtype)
-        # sklearn on the same (dtype-quantized) scores; torchmetrics' trapezoid AP differs
-        # from sklearn's by about 1e-3, which is why the bound is looser than for AUROC.
+        # sklearn on the same (dtype-quantized) scores. The exact-path result now matches
+        # sklearn exactly, with a tight tolerance only for floating-point summation noise.
         expected = sk_average_precision_score(target.numpy(), scores.double().numpy())
         result = binary_average_precision(scores, target, thresholds=None)
-        assert torch.allclose(result.double(), torch.tensor(expected, dtype=torch.float64), atol=5e-3)
+        assert torch.allclose(result.double(), torch.tensor(expected, dtype=torch.float64), rtol=0, atol=1e-7)
