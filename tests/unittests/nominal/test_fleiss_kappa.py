@@ -132,3 +132,15 @@ class TestFleissKappa(MetricTester):
             metric_functional=wrapped_fleiss_kappa,
             metric_args={"mode": mode},
         )
+
+
+@pytest.mark.parametrize(
+    "ratings",
+    [torch.tensor([[3, -1], [0, 2], [1, 1]]), torch.tensor([[5, -3], [0, 2]])],
+)
+def test_fleiss_kappa_negative_counts_raises(ratings):
+    """Negative rater counts are invalid and must raise instead of returning kappa outside [-1, 1]."""
+    with pytest.raises(ValueError, match="cannot contain negative values"):
+        fleiss_kappa(ratings)
+    with pytest.raises(ValueError, match="cannot contain negative values"):
+        FleissKappa()(ratings)
