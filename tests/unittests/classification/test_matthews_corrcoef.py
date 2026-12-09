@@ -448,3 +448,17 @@ def test_multilabel_matthews_corrcoef_invalid_average():
         multilabel_matthews_corrcoef(preds, target, num_labels=2, average="samples")
     with pytest.raises(ValueError, match="`average` has to be one of"):
         MultilabelMatthewsCorrCoef(num_labels=2, average="samples")
+
+
+@pytest.mark.parametrize("average", ["macro", "weighted", "none"])
+@pytest.mark.parametrize("expected", [1.0, -1.0])
+def test_multilabel_matthews_corrcoef_early_return_stays_float(average, expected):
+    """Every label hitting an early-return branch must not make the reduction integer."""
+    target = torch.tensor([[1, 0], [1, 0], [1, 0], [0, 1]])
+    preds = target if expected > 0 else 1 - target
+
+    functional = multilabel_matthews_corrcoef(preds, target, num_labels=2, average=average)
+    metric = MultilabelMatthewsCorrCoef(num_labels=2, average=average)(preds, target)
+    torch.testing.assert_close(functional, metric)
+    assert functional.dtype == torch.float32
+    torch.testing.assert_close(functional, torch.full_like(functional, expected))

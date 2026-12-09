@@ -102,7 +102,7 @@ def _multilabel_matthews_corrcoef_reduce(
         raise ValueError(f"`average` has to be one of 'micro', 'macro', 'weighted' or 'none', got {average}.")
     if average == "micro":
         return _matthews_corrcoef_reduce(confmat)
-    scores = torch.stack([_matthews_corrcoef_reduce(confmat[i]) for i in range(confmat.shape[0])])
+    scores = torch.stack([_matthews_corrcoef_reduce(confmat[i]) for i in range(confmat.shape[0])]).float()
     if average == "none":
         return scores
     if average == "macro":
