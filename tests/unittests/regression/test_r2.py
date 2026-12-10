@@ -161,3 +161,43 @@ def test_constant_target():
     y_pred = torch.tensor([-3.9865, -5.4648, -5.0238, -4.3899, -5.6672, -4.7336])
     score = r2_score(preds=y_pred, target=y_true)
     assert score == 0
+
+
+@pytest.mark.parametrize("adjusted", [0, 1])
+@pytest.mark.parametrize("multioutput", ["raw_values", "uniform_average", "variance_weighted"])
+@pytest.mark.parametrize(
+    ("preds", "target"),
+    [
+        (torch.tensor([1, 2, 3, 5, 4]), torch.tensor([2, 2, 5, 4, 4])),
+        (torch.tensor([[1, 2], [3, 4], [5, 9], [2, 2]]), torch.tensor([[2, 2], [3, 5], [7, 8], [1, 0]])),
+        (
+            torch.tensor([10, 20, 30, 50, 40], dtype=torch.uint8),
+            torch.tensor([20, 20, 50, 40, 40], dtype=torch.uint8),
+        ),
+        (
+            torch.tensor([100, 250, 300, 50, 400], dtype=torch.int16),
+            torch.tensor([150, 200, 400, 60, 380], dtype=torch.int16),
+        ),
+        (
+            torch.tensor([10.0, 20, 30, 50, 40], dtype=torch.float64),
+            torch.tensor([20, 20, 50, 40, 40], dtype=torch.uint8),
+        ),
+    ],
+)
+def test_r2_integer_inputs(adjusted, multioutput, preds, target):
+    """Test that integer inputs, including small dtypes whose squares overflow, match sklearn."""
+    n = preds.shape[0]
+    expected = sk_r2score(target.double().numpy(), preds.double().numpy(), multioutput=multioutput)
+    if adjusted != 0:
+        expected = 1 - (1 - expected) * (n - 1) / (n - adjusted - 1)
+
+    metric = R2Score(adjusted=adjusted, multioutput=multioutput)
+    metric.update(preds, target)
+    functional = r2_score(preds, target, adjusted=adjusted, multioutput=multioutput)
+    functional_float = r2_score(preds.float(), target.float(), adjusted=adjusted, multioutput=multioutput)
+
+    for result in (metric.compute(), functional, functional_float):
+        torch.testing.assert_close(
+            result.double(), torch.as_tensor(expected, dtype=torch.double).reshape(result.shape), atol=1e-6, rtol=1e-5
+        )
+    assert functional.is_floating_point()
