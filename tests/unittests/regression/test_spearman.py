@@ -151,7 +151,7 @@ class TestSpearmanCorrCoef(MetricTester):
 def test_error_on_different_shape():
     """Test that error is raised when the preds and target shapes are not what is expected of the metric."""
     metric = SpearmanCorrCoef(num_outputs=1)
-    with pytest.raises(TypeError, match="Expected `preds` and `target` both to be floating point tensors.*"):
+    with pytest.raises(TypeError, match="floating point tensors, but got torch.int64 and torch.float32"):
         metric(torch.randint(5, (100,)), torch.randn(100))
 
     with pytest.raises(RuntimeError, match="Predictions and targets are expected to have the same shape"):
