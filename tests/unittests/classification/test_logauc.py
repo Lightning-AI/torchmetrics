@@ -392,6 +392,15 @@ def test_valid_input_thresholds(recwarn, metric, thresholds):
     assert len(recwarn) == 0, "Warning was raised when it should not have been."
 
 
+def test_nan_warning_names_average():
+    """Test that the warning for `nan` scores reports the actual `average` value."""
+    preds = torch.tensor([[0.9, 0.2], [0.1, 0.8], [0.8, 0.3], [0.2, 0.7], [0.6, 0.4], [0.3, 0.9]])
+    target = torch.tensor([[1, 0], [0, 1], [1, 0], [0, 1], [1, 1], [0, 0]])
+    # a lower bound of 0 makes the log of the fpr range `-inf`, which gives a `nan` score
+    with pytest.warns(UserWarning, match="Ignoring these classes in macro-average."):
+        multilabel_logauc(preds, target, num_labels=2, fpr_range=(0.0, 0.5), average="macro")
+
+
 def test_binary_logauc_validates_inputs_by_default():
     """Check that `BinaryLogAUC` validates its arguments and inputs by default, like the other LogAUC classes."""
     preds = torch.tensor([0.9, 0.2, 0.8, 0.1])

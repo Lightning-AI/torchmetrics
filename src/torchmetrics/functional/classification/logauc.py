@@ -75,7 +75,7 @@ def _reduce_logauc(
     scores = torch.stack(scores)
     if torch.isnan(scores).any():
         rank_zero_warn(
-            "LogAUC score for one or more classes/labels was `nan`. Ignoring these classes in {average}-average."
+            f"LogAUC score for one or more classes/labels was `nan`. Ignoring these classes in {average}-average."
         )
     idx = ~torch.isnan(scores)
     if average is None or average == "none":

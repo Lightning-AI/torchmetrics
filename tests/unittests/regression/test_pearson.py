@@ -110,6 +110,12 @@ class TestPearsonCorrCoef(MetricTester):
         self.run_precision_test_gpu(preds, target, partial(PearsonCorrCoef, num_outputs=num_outputs), pearson_corrcoef)
 
 
+def test_error_on_invalid_num_outputs():
+    """Test that the error message reports the invalid `num_outputs` value."""
+    with pytest.raises(ValueError, match="but got 0.5"):
+        PearsonCorrCoef(num_outputs=0.5)
+
+
 def test_error_on_different_shape():
     """Test that error is raised on different shapes of input."""
     metric = PearsonCorrCoef(num_outputs=1)
