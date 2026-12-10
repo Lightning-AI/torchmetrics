@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added support for PyTorch 2.11-2.15 and Python 3.13 ([#3653](https://github.com/Lightning-AI/torchmetrics/pull/3653))
 - Added `SoftDTW` metric to the new timeseries domain ([#3287](https://github.com/Lightning-AI/torchmetrics/pull/3287))
+- Added `SearchRecall` metric to the new search domain, for the recall@k of approximate nearest neighbour search ([#2611](https://github.com/Lightning-AI/torchmetrics/issues/2611))
 
 
 ### Changed

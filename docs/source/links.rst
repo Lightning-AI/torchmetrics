@@ -187,3 +187,4 @@
 .. _KonIQ-10k: https://database.mmsp-kn.de/koniq-10k-database.html
 .. _KADID-10k: https://database.mmsp-kn.de/kadid-10k-database.html
 .. _SoftDTW: https://arxiv.org/abs/1703.01541
+.. _ANN-Benchmarks: https://arxiv.org/abs/1807.05614

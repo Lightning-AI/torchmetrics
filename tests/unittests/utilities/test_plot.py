@@ -165,6 +165,7 @@ from torchmetrics.retrieval import (
     RetrievalRecallAtFixedPrecision,
     RetrievalRPrecision,
 )
+from torchmetrics.search import SearchRecall
 from torchmetrics.shape import ProcrustesDisparity
 from torchmetrics.text import (
     BERTScore,
@@ -698,6 +699,12 @@ _text_input_4 = lambda: [["there is a cat on the mat", "a cat is on the mat"]]
             lambda: torch.randn(10, 4, 3),
             lambda: torch.randn(10, 6, 3),
             id="soft dtw",
+        ),
+        pytest.param(
+            partial(SearchRecall, k=5),
+            lambda: torch.randint(20, (10, 5)),
+            lambda: torch.randint(20, (10, 5)),
+            id="search recall",
         ),
         pytest.param(
             partial(UpperFaceDynamicsDeviation, template=torch.randn(100, 3), upper_face_map=[0, 1, 2, 3, 4]),
