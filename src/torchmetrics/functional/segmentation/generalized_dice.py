@@ -72,13 +72,11 @@ def _generalized_dice_update(
             f"Expected argument `weight_type` to be one of 'simple', 'linear', 'square', but got {weight_type}."
         )
 
-    w_shape = weights.shape
-    weights_flatten = weights.flatten()
-    infs = torch.isinf(weights_flatten)
-    weights_flatten[infs] = 0
-    w_max = torch.max(weights, 0).values.repeat(w_shape[0], 1).flatten()
-    weights_flatten[infs] = w_max[infs]
-    weights = weights_flatten.reshape(w_shape)
+    # A class missing from a sample's target has an infinite weight. Replace it with the largest weight in the same
+    # sample (as MONAI does), so the score of a sample does not depend on the other samples in the batch.
+    infs = torch.isinf(weights)
+    weights[infs] = 0
+    weights = torch.where(infs, weights.max(dim=1, keepdim=True).values, weights)
 
     numerator = 2.0 * intersection * weights
     denominator = cardinality * weights

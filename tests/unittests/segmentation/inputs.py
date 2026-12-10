@@ -53,3 +53,11 @@ _mixed_logits_input = _Input(
     preds=(torch.rand((NUM_BATCHES, BATCH_SIZE, NUM_CLASSES, 32, 32)) * 12 - 6),
     target=torch.randint(0, NUM_CLASSES, (NUM_BATCHES, BATCH_SIZE, 32, 32)),
 )
+
+# The last class is missing from the target of every other sample
+_target_missing_class = torch.randint(0, NUM_CLASSES, (NUM_BATCHES, BATCH_SIZE, 32, 32))
+_target_missing_class[:, ::2] %= NUM_CLASSES - 1
+_index_input_missing_class = _Input(
+    preds=torch.randint(0, NUM_CLASSES, (NUM_BATCHES, BATCH_SIZE, 32, 32)),
+    target=_target_missing_class,
+)

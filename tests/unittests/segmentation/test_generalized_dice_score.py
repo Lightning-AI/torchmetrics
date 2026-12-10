@@ -27,6 +27,7 @@ from unittests._helpers.testers import MetricTester
 from unittests.segmentation.inputs import (
     _index_input_1,
     _index_input_2,
+    _index_input_missing_class,
     _mixed_input_1,
     _mixed_input_2,
     _mixed_logits_input,
@@ -73,6 +74,7 @@ def _reference_generalized_dice(
         (_one_hot_input_2.preds, _one_hot_input_2.target, "one-hot"),
         (_index_input_1.preds, _index_input_1.target, "index"),
         (_index_input_2.preds, _index_input_2.target, "index"),
+        (_index_input_missing_class.preds, _index_input_missing_class.target, "index"),
         (_mixed_input_1.preds, _mixed_input_1.target, "mixed"),
         (_mixed_input_2.preds, _mixed_input_2.target, "mixed"),
         (_mixed_logits_input.preds, _mixed_logits_input.target, "mixed"),

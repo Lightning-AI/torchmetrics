@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `LearnedPerceptualImagePatchSimilarity` slowing down with every `forward` call for `reduction="mean"` and `reduction="sum"` ([#3514](https://github.com/Lightning-AI/torchmetrics/pull/3514))
 - Fixed `TER` never shifting a block of 10 words in one step, which made it disagree with Tercom and sacrebleu ([#3594](https://github.com/Lightning-AI/torchmetrics/pull/3594))
 - Fixed `GeneralizedDiceScore` using a misaligned per-class weight when a class is absent from a sample's target but present in its prediction (`weight_type="square"`/`"simple"`), returning incorrect scores whenever the batch size differed from the number of classes ([#3564](https://github.com/Lightning-AI/torchmetrics/pull/3564))
+- Fixed `GeneralizedDiceScore` changing with the batch size when a class is missing from a sample's target: the class now gets the largest weight of its own sample, as in MONAI, instead of a weight taken from other samples in the batch ([#PR](https://github.com/Lightning-AI/torchmetrics/pull/PR))
 - Fixed multiclass stat scores, and the metrics built on them such as `MulticlassAccuracy`, allocating `num_classes**2` memory for non-micro averages, which ran out of memory for large `num_classes` ([#3343](https://github.com/Lightning-AI/torchmetrics/issues/3343))
 
 
