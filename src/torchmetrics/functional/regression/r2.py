@@ -85,7 +85,7 @@ def _r2_score_compute(
     cond_tss = ~torch.isclose(tss, torch.zeros_like(tss), atol=1e-4)
     cond = cond_rss & cond_tss
 
-    raw_scores = torch.ones_like(rss)
+    raw_scores = torch.ones_like(rss, dtype=torch.promote_types(rss.dtype, tss.dtype))
     raw_scores[cond] = 1 - (rss[cond] / tss[cond])
     raw_scores[cond_rss & ~cond_tss] = 0.0
 
