@@ -21,6 +21,7 @@ from scipy.ndimage import binary_erosion as scibinary_erosion
 from scipy.ndimage import distance_transform_cdt as scidistance_transform_cdt
 from scipy.ndimage import distance_transform_edt as scidistance_transform_edt
 from scipy.ndimage import generate_binary_structure as scigenerate_binary_structure
+from scipy.spatial.distance import cdist
 
 from torchmetrics.functional.segmentation.utils import (
     binary_erosion,
@@ -178,6 +179,53 @@ def test_distance_transform_non_square_input(metric):
         scidistance = scidistance_transform_cdt(case, metric=metric)
 
     assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
+
+
+@pytest.mark.parametrize("shape", [(11, 10), (5, 6, 7), (12, 10, 8), (3, 4, 5, 6)])
+@pytest.mark.parametrize("metric", ["euclidean", "chessboard", "taxicab"])
+@pytest.mark.parametrize("engine", ["pytorch", "scipy"])
+def test_distance_transform_nd(shape, metric, engine):
+    """Check both engines against scipy for 2D, 3D and 4D inputs."""
+    case = torch.randint(0, 2, shape)
+    case.view(-1)[0] = 0  # make sure there is at least one background element
+
+    distance = distance_transform(case, metric=metric, engine=engine)
+    if metric == "euclidean":
+        scidistance = scidistance_transform_edt(case)
+    else:
+        scidistance = scidistance_transform_cdt(case, metric=metric)
+
+    assert isinstance(distance, torch.Tensor)
+    assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
+
+
+@pytest.mark.parametrize("sampling", [[0.5, 2.0], [0.5, 2.0, 1.5], [1.0, 3.0, 0.7, 2.0]])
+@pytest.mark.parametrize("metric", ["euclidean", "chessboard", "taxicab"])
+def test_distance_transform_sampling(sampling, metric):
+    """Check anisotropic sampling against the brute-force distance to every background element."""
+    case = torch.randint(0, 2, (9, 8, 7, 6)[: len(sampling)])
+    case.view(-1)[0] = 0  # make sure there is at least one background element
+
+    distance = distance_transform(case, sampling=sampling, metric=metric)
+    foreground, background = torch.nonzero(case).numpy(), torch.nonzero(case == 0).numpy()
+    scipy_metric = {"euclidean": "euclidean", "chessboard": "chebyshev", "taxicab": "cityblock"}[metric]
+    reference = cdist(foreground * sampling, background * sampling, metric=scipy_metric).min(axis=1)
+
+    assert torch.allclose(distance[case.bool()], torch.from_numpy(reference).to(distance.dtype))
+    assert torch.all(distance[~case.bool()] == 0)
+    assert torch.allclose(distance_transform(case, sampling=torch.tensor(sampling), metric=metric), distance)
+    if metric == "euclidean":
+        scidistance = distance_transform(case, sampling=sampling, metric=metric, engine="scipy")
+        assert torch.allclose(scidistance, distance)
+
+
+def test_distance_transform_errors():
+    """Check that wrong `sampling` arguments raise informative errors."""
+    case = torch.randint(0, 2, (5, 6, 7))
+    with pytest.raises(ValueError, match=r"Expected argument `sampling` to have length 3.*"):
+        distance_transform(case, sampling=[1.0, 2.0])
+    with pytest.raises(ValueError, match=r"The `scipy` engine only supports `sampling` for the euclidean metric.*"):
+        distance_transform(case, sampling=[1.0, 2.0, 1.0], metric="taxicab", engine="scipy")
 
 
 @pytest.mark.parametrize("dim", [2, 3])

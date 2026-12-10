@@ -262,6 +262,41 @@ def binary_erosion(
     return (torch.reshape(result, image.shape) + 1).byte()
 
 
+def _distance_transform_pytorch(
+    x: Tensor,
+    sampling: list[float],
+    metric: Literal["euclidean", "chessboard", "taxicab"],
+    max_chunk_numel: int = 2**24,
+) -> Tensor:
+    """Exact distance transform in pure pytorch, computed one axis at a time.
+
+    All three metrics decompose over the axes, so the distance to the closest background element can be found by
+    updating the distances along one axis at a time with ``d_k[i] = min_j f(d_{k-1}[j], s_k * |i - j|)``, where ``f``
+    is ``a + b**2`` for the (squared) euclidean distance, ``a + b`` for the taxicab distance and ``max(a, b)`` for the
+    chessboard distance. Memory is linear in the number of elements; ``max_chunk_numel`` bounds the size of the
+    intermediate tensors.
+
+    """
+    dist = torch.where(x.bool(), torch.inf, 0.0).float()
+    for dim, spacing in enumerate(sampling):
+        n = dist.shape[dim]
+        idx = torch.arange(n, device=dist.device)
+        step = (idx.view(-1, 1) - idx.view(1, -1)).abs().float() * spacing  # step[i, j] = spacing * |i - j|
+        if metric == "euclidean":
+            step = step**2
+        lines = dist.movedim(dim, -1)
+        lines_shape = lines.shape
+        lines = lines.reshape(-1, n)
+        out = torch.empty_like(lines)
+        rows = max(1, max_chunk_numel // (n * n))
+        for start in range(0, lines.shape[0], rows):
+            chunk = lines[start : start + rows].unsqueeze(1)
+            candidates = torch.maximum(chunk, step) if metric == "chessboard" else chunk + step
+            out[start : start + rows] = candidates.amin(dim=-1)
+        dist = out.reshape(lines_shape).movedim(-1, dim)
+    return dist.sqrt() if metric == "euclidean" else dist
+
+
 def distance_transform(
     x: Tensor,
     sampling: Optional[Union[Tensor, list[float]]] = None,
@@ -272,21 +307,19 @@ def distance_transform(
 
     This function calculates the distance transform of a binary tensor, replacing each foreground pixel with the
     distance to the closest background pixel. The distance is calculated using the euclidean, chessboard or taxicab
-    distance.
+    distance. The input can have any number of dimensions, e.g. a 2D image or a 3D volume.
 
-    The memory consumption of this function is in the worst cast N/2**2 where N is the number of pixel. Since we need
-    to compare all foreground pixels to all background pixels, the memory consumption is quadratic in the number of
-    pixels. The memory consumption can be reduced by using the ``scipy`` engine, which is more memory efficient but
-    should also be slower for larger images.
+    The ``pytorch`` engine computes the exact transform one axis at a time, so it runs on the device of the input and
+    its memory use is linear in the number of pixels. The ``scipy`` engine runs on the cpu and only supports
+    ``sampling`` for the euclidean distance.
 
     Args:
         x: The binary tensor to calculate the distance transform of.
-        sampling: The sampling refers to the pixel spacing in the image, i.e. the distance between two adjacent pixels.
-            If not provided, the pixel spacing is assumed to be 1.
+        sampling: The sampling refers to the pixel spacing in the image, i.e. the distance between two adjacent pixels
+            along each dimension. If not provided, the pixel spacing is assumed to be 1.
         metric: The distance to use for the distance transform. Can be one of ``"euclidean"``, ``"chessboard"``
             or ``"taxicab"``.
-        engine: The engine to use for the distance transform. Can be one of ``["pytorch", "scipy"]``. In general,
-            the ``pytorch`` engine is faster, but the ``scipy`` engine is more memory efficient.
+        engine: The engine to use for the distance transform. Can be one of ``["pytorch", "scipy"]``.
 
     Returns:
         The distance transform of the input tensor.
@@ -309,11 +342,11 @@ def distance_transform(
     """
     if not isinstance(x, Tensor):
         raise ValueError(f"Expected argument `x` to be of type `torch.Tensor` but got `{type(x)}`.")
-    if x.ndim != 2:
-        raise ValueError(f"Expected argument `x` to be of rank 2 but got rank `{x.ndim}`.")
-    if sampling is not None and not isinstance(sampling, list):
+    if x.ndim < 1:
+        raise ValueError(f"Expected argument `x` to have at least one dimension but got rank `{x.ndim}`.")
+    if sampling is not None and not isinstance(sampling, (list, tuple, Tensor)):
         raise ValueError(
-            f"Expected argument `sampling` to either be `None` or of type `list` but got `{type(sampling)}`."
+            f"Expected argument `sampling` to either be `None` or a list, tuple or tensor but got `{type(sampling)}`."
         )
     if metric not in ["euclidean", "chessboard", "taxicab"]:
         raise ValueError(
@@ -323,33 +356,17 @@ def distance_transform(
         raise ValueError(f"Expected argument `engine` to be one of `['pytorch', 'scipy']` but got `{engine}`.")
 
     if sampling is None:
-        sampling = [1, 1]
+        sampling = x.ndim * [1.0]
     else:
-        if len(sampling) != 2:
-            raise ValueError(f"Expected argument `sampling` to have length 2 but got length `{len(sampling)}`.")
+        sampling = sampling.tolist() if isinstance(sampling, Tensor) else list(sampling)
+        if len(sampling) != x.ndim:
+            raise ValueError(
+                f"Expected argument `sampling` to have length {x.ndim} (one value per dimension of `x`) but got"
+                f" length `{len(sampling)}`."
+            )
 
     if engine == "pytorch":
-        x = x.float()
-        # calculate distance from every foreground pixel to every background pixel
-        i0, j0 = torch.where(x == 0)
-        i1, j1 = torch.where(x == 1)
-        dis_row = (i1.view(-1, 1) - i0.view(1, -1)).abs()
-        dis_col = (j1.view(-1, 1) - j0.view(1, -1)).abs()
-
-        # # calculate distance
-        h, w = x.shape
-        if metric == "euclidean":
-            dis = ((sampling[0] * dis_row) ** 2 + (sampling[1] * dis_col) ** 2).sqrt()
-        if metric == "chessboard":
-            dis = torch.max(sampling[0] * dis_row, sampling[1] * dis_col).float()
-        if metric == "taxicab":
-            dis = (sampling[0] * dis_row + sampling[1] * dis_col).float()
-
-        # select only the closest distance
-        mindis, _ = torch.min(dis, dim=1)
-        z = torch.zeros_like(x).view(-1)
-        z[i1 * w + j1] = mindis
-        return z.view(x.shape)
+        return _distance_transform_pytorch(x, sampling, metric)
 
     if not _SCIPY_AVAILABLE:
         raise ValueError(
@@ -358,8 +375,14 @@ def distance_transform(
     from scipy import ndimage
 
     if metric == "euclidean":
-        return ndimage.distance_transform_edt(x.cpu().numpy(), sampling)
-    return ndimage.distance_transform_cdt(x.cpu().numpy(), sampling, metric=metric)
+        dist = ndimage.distance_transform_edt(x.cpu().numpy(), sampling)
+    else:
+        if any(s != 1 for s in sampling):
+            raise ValueError(
+                "The `scipy` engine only supports `sampling` for the euclidean metric, use the `pytorch` engine."
+            )
+        dist = ndimage.distance_transform_cdt(x.cpu().numpy(), metric=metric)
+    return torch.as_tensor(dist, dtype=torch.float, device=x.device)
 
 
 def mask_edges(
