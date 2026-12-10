@@ -48,6 +48,9 @@ class GeneralizedDiceScore(Metric):
     - `simple`: :math:`w_i = 1 / \\sum_{j} t_{ij}`
     - `linear`: :math:`w_i = 1`
 
+    The weights are computed per sample. A class that is missing from a sample's target would get an infinite weight,
+    so it gets the largest weight of the other classes in that sample instead (as in MONAI).
+
     Note that the generalized dice loss can be computed as one minus the generalized dice score.
 
     As input to ``forward`` and ``update`` the metric accepts the following input:

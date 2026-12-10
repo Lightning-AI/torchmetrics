@@ -23,13 +23,11 @@ def _channel(num_ones: int, length: int = 10) -> torch.Tensor:
     return v
 
 
-def test_generalized_dice_absent_class_weight_is_per_class() -> None:
-    """Absent-class inf weights must be replaced per class, independent of batch size."""
-    # N=2 samples, C=3 classes (N != C, so a class-major/sample-major mix-up is observable).
-    # Sample 0 has every class present, fixing the per-class max square weights:
-    #   class 0 -> 1/1^2 = 1.00, class 1 -> 1/2^2 = 0.25, class 2 -> 1/2^2 = 0.25.
-    # Sample 1 has class 0 absent from the target (square weight = inf) but predicted
-    # (3 px), so the inf must be replaced by class 0's own max weight (1.00).
+def test_generalized_dice_absent_class_weight_comes_from_the_same_sample() -> None:
+    """An absent class gets the largest weight of its own sample, so the score does not depend on the batch."""
+    # N=2 samples, C=3 classes. Sample 1 has class 0 absent from the target (square weight = inf) but predicted
+    # (3 px). Its other classes have square weights 1/5^2 = 0.04 and 1/2^2 = 0.25, so class 0 gets 0.25,
+    # the largest weight in sample 1, as in MONAI. Sample 0 must not change this.
     target = torch.stack([
         torch.stack([_channel(1), _channel(2), _channel(2)]),  # sample 0
         torch.stack([_channel(0), _channel(5), _channel(2)]),  # sample 1: class 0 absent
@@ -40,11 +38,12 @@ def test_generalized_dice_absent_class_weight_is_per_class() -> None:
     ])
 
     score = generalized_dice_score(preds, target, num_classes=3)
+    score_alone = generalized_dice_score(preds[1:], target[1:], num_classes=3)
 
     # Sample 1, per_class=False (square weights):
     #   numerator   = 2*(0*w0 + 5*0.04 + 2*0.25) = 1.4
     #   denominator = (0+3)*w0 + (5+5)*0.04 + (2+2)*0.25 = 3*w0 + 1.4
-    # correct w0 is class 0's max weight (1.00): 1.4 / 4.40 = 0.31818...
-    # the `.T` reindexing hands class 1's max (0.25): 1.4 / 2.15 = 0.65116... (wrong)
-    expected = torch.tensor([1.0, 1.4 / 4.4])
+    #   w0 = 0.25: 1.4 / 2.15 = 0.65116...
+    expected = torch.tensor([1.0, 1.4 / 2.15])
     assert torch.allclose(score, expected, atol=1e-4), score
+    assert torch.allclose(score_alone, expected[1:], atol=1e-4), score_alone
