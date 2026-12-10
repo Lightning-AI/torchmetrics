@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed error and warning messages in `spearman_corrcoef`, `PearsonCorrCoef`, `VideoMultiMethodAssessmentFusion` and the multiclass/multilabel `logauc` reduction printing `{...}` placeholders literally instead of the values ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
+- Fixed error and warning messages in `spearman_corrcoef`, `PearsonCorrCoef`, `VideoMultiMethodAssessmentFusion` and the multiclass/multilabel `logauc` reduction printing `{...}` placeholders literally instead of the values ([#3730](https://github.com/Lightning-AI/torchmetrics/pull/3730))
 
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
