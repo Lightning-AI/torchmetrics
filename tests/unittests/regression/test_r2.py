@@ -170,12 +170,24 @@ def test_constant_target():
     [
         (torch.tensor([1, 2, 3, 5, 4]), torch.tensor([2, 2, 5, 4, 4])),
         (torch.tensor([[1, 2], [3, 4], [5, 9], [2, 2]]), torch.tensor([[2, 2], [3, 5], [7, 8], [1, 0]])),
+        (
+            torch.tensor([10, 20, 30, 50, 40], dtype=torch.uint8),
+            torch.tensor([20, 20, 50, 40, 40], dtype=torch.uint8),
+        ),
+        (
+            torch.tensor([100, 250, 300, 50, 400], dtype=torch.int16),
+            torch.tensor([150, 200, 400, 60, 380], dtype=torch.int16),
+        ),
+        (
+            torch.tensor([10.0, 20, 30, 50, 40], dtype=torch.float64),
+            torch.tensor([20, 20, 50, 40, 40], dtype=torch.uint8),
+        ),
     ],
 )
 def test_r2_integer_inputs(adjusted, multioutput, preds, target):
-    """Test that integer inputs give the same result as sklearn and as the equivalent float inputs."""
+    """Test that integer inputs, including small dtypes whose squares overflow, match sklearn."""
     n = preds.shape[0]
-    expected = sk_r2score(target.numpy(), preds.numpy(), multioutput=multioutput)
+    expected = sk_r2score(target.double().numpy(), preds.double().numpy(), multioutput=multioutput)
     if adjusted != 0:
         expected = 1 - (1 - expected) * (n - 1) / (n - adjusted - 1)
 

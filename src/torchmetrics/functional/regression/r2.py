@@ -37,6 +37,12 @@ def _r2_score_update(preds: Tensor, target: Tensor) -> tuple[Tensor, Tensor, Ten
             f" but received tensors with dimension {preds.shape}"
         )
 
+    # cast integer inputs before squaring: small integer dtypes such as uint8 overflow
+    if not preds.is_floating_point():
+        preds = preds.float()
+    if not target.is_floating_point():
+        target = target.float()
+
     sum_obs = torch.sum(target, dim=0)
     sum_squared_obs = torch.sum(target * target, dim=0)
     residual = target - preds
@@ -85,7 +91,7 @@ def _r2_score_compute(
     cond_tss = ~torch.isclose(tss, torch.zeros_like(tss), atol=1e-4)
     cond = cond_rss & cond_tss
 
-    raw_scores = torch.ones_like(rss, dtype=torch.promote_types(rss.dtype, tss.dtype))
+    raw_scores = torch.ones_like(rss)
     raw_scores[cond] = 1 - (rss[cond] / tss[cond])
     raw_scores[cond_rss & ~cond_tss] = 0.0
 

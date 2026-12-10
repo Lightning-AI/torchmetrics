@@ -143,3 +143,17 @@ def test_error_on_multidim_tensors(metric_class=RelativeSquaredError):
         match=r"Expected both prediction and target to be 1D or 2D tensors, but received tensors with dimension .",
     ):
         metric(torch.randn(10, 20, 5), torch.randn(10, 20, 5))
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int16, torch.int64])
+def test_rse_integer_inputs(dtype):
+    """Test that integer inputs give the same result as the equivalent float inputs."""
+    preds = torch.tensor([10, 20, 30, 50, 40], dtype=dtype)
+    target = torch.tensor([20, 20, 50, 40, 40], dtype=dtype)
+    expected = relative_squared_error(preds.double(), target.double())
+
+    metric = RelativeSquaredError()
+    metric.update(preds, target)
+
+    for result in (relative_squared_error(preds, target), metric.compute()):
+        torch.testing.assert_close(result.double(), expected, atol=1e-6, rtol=1e-5)
