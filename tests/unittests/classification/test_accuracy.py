@@ -177,6 +177,19 @@ class TestBinaryAccuracy(MetricTester):
         )
 
 
+@pytest.mark.parametrize("n_samples", [1, 2])
+def test_binary_accuracy_samplewise_keeps_sample_axis(n_samples):
+    """Test that `samplewise` accuracy returns one value per sample, also for a single sample."""
+    preds = torch.randint(2, (n_samples, 6))
+    target = torch.randint(2, (n_samples, 6))
+    expected = torch.tensor(_reference_sklearn_accuracy_binary(preds, target, None, "samplewise"), dtype=torch.float)
+    assert expected.shape == (n_samples,)
+
+    res = binary_accuracy(preds, target, multidim_average="samplewise")
+    assert res.shape == expected.shape
+    assert torch.allclose(res, expected)
+
+
 def _reference_sklearn_accuracy_multiclass(preds, target, ignore_index, multidim_average, average):
     if preds.ndim == target.ndim + 1:
         preds = torch.argmax(preds, 1)

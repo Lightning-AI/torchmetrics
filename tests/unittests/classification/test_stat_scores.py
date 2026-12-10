@@ -160,6 +160,31 @@ class TestBinaryStatScores(MetricTester):
         )
 
 
+@pytest.mark.parametrize("n_samples", [1, 2])
+def test_binary_stat_scores_samplewise_keeps_sample_axis(n_samples):
+    """Test that `samplewise` returns one row per sample, also when there is a single sample."""
+    preds = torch.randint(2, (n_samples, 6))
+    target = torch.randint(2, (n_samples, 6))
+    expected = torch.tensor(_reference_sklearn_stat_scores_binary(preds, target, None, "samplewise"))
+    assert expected.shape == (n_samples, 5)
+
+    assert torch.equal(binary_stat_scores(preds, target, multidim_average="samplewise"), expected)
+
+    metric = BinaryStatScores(multidim_average="samplewise")
+    metric.update(preds, target)
+    assert torch.equal(metric.compute(), expected)
+
+
+def test_binary_stat_scores_global_single_sample():
+    """Test that `global` still reduces a single sample to the flat ``(5,)`` result."""
+    preds, target = torch.tensor([[1, 0, 1, 1]]), torch.tensor([[1, 1, 1, 0]])
+    expected = torch.tensor([2, 1, 0, 1, 3])
+    assert torch.equal(binary_stat_scores(preds, target), expected)
+    metric = BinaryStatScores()
+    metric.update(preds, target)
+    assert torch.equal(metric.compute(), expected)
+
+
 def _reference_sklearn_stat_scores_multiclass_global(preds, target, ignore_index, average):
     preds = preds.numpy().flatten()
     target = target.numpy().flatten()
