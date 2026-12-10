@@ -37,6 +37,11 @@ def _r2_score_update(preds: Tensor, target: Tensor) -> tuple[Tensor, Tensor, Ten
             f" but received tensors with dimension {preds.shape}"
         )
 
+    if preds.dtype == torch.float16 or preds.dtype == torch.bfloat16:
+        preds = preds.float()
+    if target.dtype == torch.float16 or target.dtype == torch.bfloat16:
+        target = target.float()
+
     sum_obs = torch.sum(target, dim=0)
     sum_squared_obs = torch.sum(target * target, dim=0)
     residual = target - preds

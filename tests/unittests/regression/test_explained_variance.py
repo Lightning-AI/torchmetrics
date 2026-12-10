@@ -109,3 +109,16 @@ def test_error_on_different_shape(metric_class=ExplainedVariance):
     metric = metric_class()
     with pytest.raises(RuntimeError, match="Predictions and targets are expected to have the same shape"):
         metric(torch.randn(100), torch.randn(50))
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_explained_variance_low_precision_inputs_do_not_overflow(dtype):
+    """Check that the sums of half precision inputs are accumulated without overflowing to a perfect score."""
+    target = torch.linspace(5, 15, 1000).to(dtype)
+    preds = (target.float() + torch.linspace(-1, 1, 1000).flip(0)).to(dtype)
+    expected = explained_variance(preds.float(), target.float())
+
+    assert torch.allclose(explained_variance(preds, target).float(), expected)
+    metric = ExplainedVariance()
+    metric.update(preds, target)
+    assert torch.allclose(metric.compute().float(), expected)

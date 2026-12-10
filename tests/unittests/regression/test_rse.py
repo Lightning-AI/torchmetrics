@@ -143,3 +143,16 @@ def test_error_on_multidim_tensors(metric_class=RelativeSquaredError):
         match=r"Expected both prediction and target to be 1D or 2D tensors, but received tensors with dimension .",
     ):
         metric(torch.randn(10, 20, 5), torch.randn(10, 20, 5))
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_rse_low_precision_inputs_do_not_overflow(dtype):
+    """Check that the sums of half precision inputs are accumulated without overflowing to zero error."""
+    target = torch.linspace(5, 15, 1000).to(dtype)
+    preds = (target.float() + torch.linspace(-1, 1, 1000).flip(0)).to(dtype)
+    expected = relative_squared_error(preds.float(), target.float())
+
+    assert torch.allclose(relative_squared_error(preds, target).float(), expected)
+    metric = RelativeSquaredError()
+    metric.update(preds, target)
+    assert torch.allclose(metric.compute().float(), expected)

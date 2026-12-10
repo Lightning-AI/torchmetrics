@@ -33,6 +33,11 @@ def _explained_variance_update(preds: Tensor, target: Tensor) -> tuple[int, Tens
     """
     _check_same_shape(preds, target)
 
+    if preds.dtype == torch.float16 or preds.dtype == torch.bfloat16:
+        preds = preds.float()
+    if target.dtype == torch.float16 or target.dtype == torch.bfloat16:
+        target = target.float()
+
     num_obs = preds.size(0)
     sum_error = torch.sum(target - preds, dim=0)
     diff = target - preds
