@@ -160,3 +160,14 @@ def test_precision_case(metric_functional, sk_fn):
     res1 = metric_functional(x, zero_diagonal=False)
     res2 = sk_fn(x)
     assert torch.allclose(res1, torch.tensor(res2, dtype=torch.float32))
+
+
+@pytest.mark.parametrize("dtype", [torch.int32, torch.int64])
+def test_minkowski_integer_input_is_not_truncated(dtype):
+    """Test that integer inputs give float distances instead of distances truncated to integers."""
+    x = torch.tensor([[1, 2], [3, -4]], dtype=dtype)
+    y = torch.tensor([[0, 0], [5, 5]], dtype=dtype)
+    res = pairwise_minkowski_distance(x, y, exponent=3)
+    expected = pairwise_distances(x.numpy(), y.numpy(), metric="minkowski", p=3)
+    assert res.is_floating_point()
+    assert torch.allclose(res, torch.tensor(expected, dtype=res.dtype))
