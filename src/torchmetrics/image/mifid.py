@@ -57,9 +57,14 @@ def _mifid_compute(
     features2: Tensor,
     cosine_distance_eps: float = 0.1,
 ) -> Tensor:
-    """Compute MIFID score given two sets of features and their statistics."""
+    """Compute MIFID score given two sets of features and their statistics.
+
+    ``features1`` are the real (training) features and ``features2`` the generated features. The memorization distance
+    is the average, over generated samples, of the minimum cosine distance to the real samples.
+
+    """
     fid_value = _compute_fid(mu1, sigma1, mu2, sigma2)
-    distance = _compute_cosine_distance(features1, features2, cosine_distance_eps)
+    distance = _compute_cosine_distance(features2, features1, cosine_distance_eps)
     # secure that very small fid values does not explode the mifid
     return fid_value / (distance + 10e-15) if fid_value > 1e-8 else torch.zeros_like(fid_value)
 
@@ -74,8 +79,8 @@ class MemorizationInformedFrechetInceptionDistance(Metric):
         MIFID = \frac{FID(F_{real}, F_{fake})}{M(F_{real}, F_{fake})}
 
     where :math:`FID` is the normal FID score and :math:`M` is the memorization penalty. The memorization penalty
-    essentially corresponds to the average minimum cosine distance between the features of the real and fake
-    distribution.
+    essentially corresponds to the average, over the fake samples, of the minimum cosine distance between the features
+    of each fake sample and the features of the real samples.
 
     Using the default feature extraction (Inception v3 using the original weights from `fid ref2`_), the input is
     expected to be mini-batches of 3-channel RGB images of shape ``(3 x H x W)``. If argument ``normalize``
