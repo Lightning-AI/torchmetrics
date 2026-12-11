@@ -39,13 +39,21 @@ seed_all(42)
 
 
 def _average_precision_at_k(target: np.ndarray, preds: np.ndarray, top_k: Optional[int] = None):
-    """Wrap reference metric to account for top_k argument."""
+    """Wrap reference metric to account for top_k argument.
+
+    As in ``trec_eval``'s ``map_cut``, AP@k is normalized by the number of relevant documents of the query, not by the
+    number of relevant documents retrieved in the top k.
+
+    """
     assert target.shape == preds.shape
     assert len(target.shape) == 1
     top_k = top_k or len(preds)
+    num_relevant = target.sum()
     idx = np.argsort(preds, axis=0)[::-1][:top_k]
     target, preds = target[idx], preds[idx]
-    return sk_average_precision_score(target, preds)
+    if not target.sum():
+        return 0.0
+    return sk_average_precision_score(target, preds) * target.sum() / num_relevant
 
 
 class TestMAP(RetrievalMetricTester):
@@ -188,3 +196,26 @@ class TestMAP(RetrievalMetricTester):
         metric = RetrievalMAP()
         result = metric(preds, target, indexes=indexes)
         assert result == 0.0, f"Expected MAP to be 0.0, got {result}"
+
+
+@pytest.mark.parametrize(
+    ("relevant_ranks", "expected"),
+    [
+        ([1], 0.1),  # one of ten relevant documents retrieved, at rank 1: 1 / 10
+        ([1, 10], 0.12),  # relevant documents at ranks 1 and 10: (1 + 2 / 10) / 10
+        (list(range(1, 11)), 1.0),  # all ten relevant documents in the top 10
+    ],
+)
+def test_average_precision_top_k_normalized_by_all_relevant(relevant_ranks, expected):
+    """Test that AP@k divides by all relevant documents of the query, as ``trec_eval``'s ``map_cut`` does."""
+    num_docs, num_relevant, top_k = 30, 10, 10
+    target = torch.zeros(num_docs, dtype=torch.long)
+    target[[rank - 1 for rank in relevant_ranks]] = 1
+    # put the remaining relevant documents below the cutoff
+    target[top_k : top_k + num_relevant - len(relevant_ranks)] = 1
+    preds = torch.linspace(1.0, 0.1, num_docs)  # document at position i is ranked i + 1
+
+    expected = torch.tensor(expected)
+    assert torch.allclose(retrieval_average_precision(preds, target, top_k=top_k), expected)
+    metric = RetrievalMAP(top_k=top_k)
+    assert torch.allclose(metric(preds, target, indexes=torch.zeros(num_docs, dtype=torch.long)), expected)

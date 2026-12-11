@@ -57,7 +57,9 @@ class RetrievalMAP(RetrievalMetric):
             - ``'error'``: raise a ``ValueError``
 
         ignore_index: Ignore predictions where the target is equal to this number.
-        top_k: Consider only the top k elements for each query (default: ``None``, which considers them all)
+        top_k: Consider only the top k elements for each query (default: ``None``, which considers them all).
+            As in ``trec_eval``'s ``map_cut``, the average precision of a query is then normalized by its total
+            number of relevant documents, not by the number of relevant documents retrieved in the top k.
         aggregation:
             Specify how to aggregate over indexes. Can either a custom callable function that takes in a single tensor
             and returns a scalar value or one of the following strings:
