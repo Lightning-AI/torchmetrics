@@ -68,8 +68,9 @@ def _split_sentence(x: str) -> Sequence[str]:
 
     _ensure_nltk_punkt_is_downloaded()
 
-    re.sub("<n>", "", x)  # remove pegasus newline char
-    return nltk.sent_tokenize(x)
+    # as in `rouge_score`, newlines separate sentences; PEGASUS writes them as "<n>"
+    lines = x.replace("<n>", "\n").split("\n")
+    return [sentence for line in lines for sentence in nltk.sent_tokenize(line)]
 
 
 def _compute_metrics(hits_or_lcs: int, pred_len: int, target_len: int) -> dict[str, Tensor]:

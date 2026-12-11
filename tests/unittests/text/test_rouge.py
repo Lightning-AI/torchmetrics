@@ -325,3 +325,29 @@ def test_rouge_score_accumulate_best(preds, references, expected_scores):
         assert torch.isclose(result[key], torch.tensor(expected_scores[key])), (
             f"Expected {expected_scores[key]} for {key}, but got {result[key]}"
         )
+
+
+@pytest.mark.skipif(not _ROUGE_SCORE_AVAILABLE, reason="test requires rouge_score")
+@pytest.mark.parametrize(
+    ("preds", "target"),
+    [
+        (
+            "police arrest two suspects\nthe victim was taken to hospital",
+            "the victim was taken to hospital\npolice arrest two suspects",
+        ),
+        (  # PEGASUS writes newlines as "<n>"
+            "police arrest two suspects<n>the victim was taken to hospital",
+            "the victim was taken to hospital<n>police arrest two suspects",
+        ),
+    ],
+)
+@skip_on_connection_issues(reason="could not download nltk relevant data")
+def test_rouge_lsum_splits_sentences_on_newlines(preds, target):
+    """Test that rougeLsum treats newlines as sentence boundaries, as `rouge_score` does."""
+    reference = RougeScorer(["rougeLsum"]).score(target.replace("<n>", "\n"), preds.replace("<n>", "\n"))["rougeLsum"]
+    assert reference.fmeasure == 1.0
+
+    result = rouge_score(preds, target, rouge_keys="rougeLsum")
+    assert torch.isclose(result["rougeLsum_fmeasure"], torch.tensor(reference.fmeasure))
+    assert torch.isclose(result["rougeLsum_precision"], torch.tensor(reference.precision))
+    assert torch.isclose(result["rougeLsum_recall"], torch.tensor(reference.recall))
