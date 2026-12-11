@@ -179,10 +179,49 @@ def test_compare_mifid(equal_size):
     for i in range(m // batch_size):
         metric.update(img2[batch_size * i : batch_size * (i + 1)].cuda(), real=False)
 
-    compare_val = _reference_mifid(img1, img2)
+    # the reference expects the generated images first and the training images second
+    compare_val = _reference_mifid(img2, img1)
     tm_res = metric.compute()
 
     assert torch.allclose(tm_res.cpu(), torch.tensor(compare_val, dtype=tm_res.dtype), atol=1e-3)
+
+
+def test_mifid_memorization_distance_is_computed_from_fake_to_real():
+    """The memorization distance is averaged over generated samples, each matched to its closest real sample.
+
+    A generator that only reproduces a small subset of the training set must be penalized, even though most real
+    samples have no close generated neighbour.
+
+    """
+
+    class _Identity(torch.nn.Module):
+        def forward(self, x):
+            return x
+
+    rng = np.random.default_rng(0)
+    real = rng.standard_normal((400, 8))
+    fake = real[rng.integers(0, 40, 400)] + 0.01 * rng.standard_normal((400, 8))
+
+    def _reference_distance(gen, train):
+        norm_gen = gen / np.linalg.norm(gen, axis=1, keepdims=True)
+        norm_train = train / np.linalg.norm(train, axis=1, keepdims=True)
+        return np.mean(np.min(1.0 - np.abs(norm_gen @ norm_train.T), axis=1))
+
+    def _reference_fid(gen, train):
+        mu1, mu2 = gen.mean(0), train.mean(0)
+        s1, s2 = np.cov(gen, rowvar=False), np.cov(train, rowvar=False)
+        covmean = sqrtm(s1 @ s2).real
+        return ((mu1 - mu2) ** 2).sum() + np.trace(s1) + np.trace(s2) - 2 * np.trace(covmean)
+
+    distance = _reference_distance(fake, real)
+    assert distance < 0.1
+    expected = _reference_fid(fake, real) / (distance + 1e-15)
+
+    metric = MemorizationInformedFrechetInceptionDistance(feature=_Identity(), cosine_distance_eps=0.1)
+    metric.update(torch.tensor(real, dtype=torch.float64), real=True)
+    metric.update(torch.tensor(fake, dtype=torch.float64), real=False)
+    res = metric.compute()
+    assert np.isclose(res.item(), expected, rtol=1e-3)
 
 
 @pytest.mark.parametrize("normalize", [True, False])
