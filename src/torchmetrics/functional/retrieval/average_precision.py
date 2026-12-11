@@ -26,6 +26,10 @@ def retrieval_average_precision(preds: Tensor, target: Tensor, top_k: Optional[i
     ``0`` is returned. ``target`` must be either `bool` or `integers` and ``preds`` must be ``float``,
     otherwise an error is raised.
 
+    When ``top_k`` is set, the sum of the precision values at the relevant documents retrieved in the top ``k`` is
+    divided by the total number of relevant documents of the query, as in ``trec_eval``'s ``map_cut``. Documents
+    with a non-positive score in ``preds`` are treated as not relevant, so they are not counted there either.
+
     Args:
         preds: estimated probabilities of each document to be relevant.
         target: ground truth about each document being relevant or not.
@@ -53,10 +57,12 @@ def retrieval_average_precision(preds: Tensor, target: Tensor, top_k: Optional[i
         raise ValueError(f"Argument ``top_k`` has to be a positive integer or None, but got {top_k}.")
 
     target = torch.where(preds > 0, target, torch.zeros_like(target))
+    num_relevant = target.sum()
     target = target[preds.topk(min(top_k, preds.shape[-1]), sorted=True, dim=-1)[1]]
 
     if not target.sum():
         return tensor(0.0, device=preds.device)
 
     positions = torch.arange(1, len(target) + 1, device=target.device, dtype=torch.float32)[target > 0]
-    return torch.div((torch.arange(len(positions), device=positions.device, dtype=torch.float32) + 1), positions).mean()
+    precisions = torch.div(torch.arange(len(positions), device=positions.device, dtype=torch.float32) + 1, positions)
+    return precisions.sum() / num_relevant
