@@ -644,18 +644,38 @@ class TestMapProperties:
             assert value.item() == -1, f"Expected -1 for {key}"
         assert res["classes"] == 4
 
+    def test_segm_missing_gt(self, backend):
+        """Segm counterpart of `test_missing_gt`: a detection on an image without ground truth is a false positive.
+
+        The reference value is the pycocotools one (0.5): the confident false positive ranks above the true positive.
+
+        """
+        mask = torch.zeros(1, 20, 20, dtype=torch.bool)
+        mask[:, :10, :10] = True
+        other = torch.zeros_like(mask)
+        other[:, 5:15, 5:15] = True
+        gts = [
+            {"masks": mask, "labels": IntTensor([0])},
+            {"masks": torch.zeros(0, 20, 20, dtype=torch.bool), "labels": IntTensor([])},
+        ]
+        preds = [
+            {"masks": mask, "scores": Tensor([0.5]), "labels": IntTensor([0])},
+            {"masks": other, "scores": Tensor([0.9]), "labels": IntTensor([0])},
+        ]
+        metric = MeanAveragePrecision(iou_type="segm", backend=backend)
+        metric.update(preds, gts)
+        assert metric.compute()["map_50"].item() == pytest.approx(0.5)
+
     def test_segm_iou_empty_pred_mask(self, backend):
         """Test empty predictions."""
         metric = MeanAveragePrecision(iou_type="segm", backend=backend)
         metric.update(
             [{"masks": torch.BoolTensor([]), "scores": Tensor([]), "labels": IntTensor([])}],
-            [{"masks": torch.randint(0, 1, (1, 10, 10)).bool(), "labels": IntTensor([4])}],
+            [{"masks": torch.ones(1, 10, 10, dtype=torch.bool), "labels": IntTensor([4])}],
         )
         res = metric.compute()
-        for key, value in res.items():
-            if key == "classes":
-                continue
-            assert value.item() == -1, f"Expected -1 for {key}"
+        for key in ["map", "map_50", "map_75", "mar_1", "mar_10", "mar_100"]:
+            assert res[key].item() == 0, f"Expected 0 for {key}"
         assert res["classes"] == 4
 
     def test_error_on_wrong_input(self, backend):

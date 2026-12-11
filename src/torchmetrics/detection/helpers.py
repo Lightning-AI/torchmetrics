@@ -507,8 +507,6 @@ class CocoBackend:
                 image_boxes = image_boxes.cpu().tolist()
             if masks is not None:
                 image_masks = masks[image_id]
-                if len(image_masks) == 0 and boxes is None:
-                    continue
             image_labels = image_labels.cpu().tolist()  # type: ignore[assignment]
 
             images.append({"id": image_id})
