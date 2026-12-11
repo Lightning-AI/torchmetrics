@@ -72,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed `MultilabelRankingLoss` undercounting samples when a batch has no relevant/irrelevant label pairs ([#3672](https://github.com/Lightning-AI/torchmetrics/pull/3672))
 
-- Fixed binary stat scores, and the metrics built on them such as `BinaryAccuracy`, dropping the sample axis for `multidim_average="samplewise"` when there is a single sample ([#3737](https://github.com/Lightning-AI/torchmetrics/pull/3737))
+- Fixed binary stat scores, and the functional metrics built on them such as `binary_accuracy`, dropping the sample axis for `multidim_average="samplewise"` when there is a single sample ([#3737](https://github.com/Lightning-AI/torchmetrics/pull/3737))
 
 - Fixed ROC, AUROC, precision-recall curve, average precision and the metrics built on them returning wrong values, or intermittently raising an index error, on MPS when `thresholds=None` and the predictions have 65536 or more distinct values ([#3625](https://github.com/Lightning-AI/torchmetrics/pull/3625))
 
