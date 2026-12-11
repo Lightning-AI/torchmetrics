@@ -37,7 +37,8 @@ def _pairwise_minkowski_distance_update(
     if not (isinstance(exponent, (float, int)) and exponent >= 1):
         raise TorchMetricsUserError(f"Argument ``p`` must be a float or int greater than 1, but got {exponent}")
     # upcast to float64 to prevent precision issues
-    _orig_dtype = x.dtype
+    # integer inputs give non-integer distances, so only cast back to floating point dtypes
+    _orig_dtype = x.dtype if x.is_floating_point() else torch.get_default_dtype()
     x = x.to(torch.float64)
     y = y.to(torch.float64)
     distance = (x.unsqueeze(1) - y.unsqueeze(0)).abs().pow(exponent).sum(-1).pow(1.0 / exponent)
