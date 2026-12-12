@@ -36,8 +36,8 @@ if not _MATPLOTLIB_AVAILABLE:
 
 def _compute_cosine_distance(features1: Tensor, features2: Tensor, cosine_distance_eps: float = 0.1) -> Tensor:
     """Compute the cosine distance between two sets of features."""
-    features1_nozero = features1[torch.sum(features1, dim=1) != 0]
-    features2_nozero = features2[torch.sum(features2, dim=1) != 0]
+    features1_nozero = features1[torch.any(features1 != 0, dim=1)]
+    features2_nozero = features2[torch.any(features2 != 0, dim=1)]
 
     # normalize
     norm_f1 = features1_nozero / torch.norm(features1_nozero, dim=1, keepdim=True)
