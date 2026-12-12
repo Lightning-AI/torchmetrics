@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import random
 import re
 from collections.abc import Sequence
 from functools import partial
@@ -22,7 +23,7 @@ import torch
 from torch import Tensor
 from typing_extensions import Literal
 
-from torchmetrics.functional.text.rouge import rouge_score
+from torchmetrics.functional.text.rouge import _backtracked_lcs, _lcs, _lcs_masks, _lcs_rows, _union_lcs, rouge_score
 from torchmetrics.text.rouge import ROUGEScore
 from torchmetrics.utilities.imports import _NLTK_AVAILABLE, _ROUGE_SCORE_AVAILABLE
 from unittests._helpers import skip_on_connection_issues
@@ -166,6 +167,74 @@ class TestROUGEScore(TextTester):
             metric_args=metric_args,
             key=pl_rouge_metric_key,
         )
+
+
+@pytest.mark.parametrize(
+    ("pred", "target", "expected"),
+    [
+        ([], [], 0),
+        ([], ["a"], 0),
+        (["a", "b"], ["a", "b"], 2),
+        (["ab", "c"], ["a", "bc"], 0),
+        (["a", "b", "c"], ["c", "b", "a"], 1),
+        (["a", "a", "a"], ["a"], 1),
+        (("red", "blue", "green"), ("red", "green"), 2),
+        (["a", "b"] * 65, ["b", "a"] * 65, 129),
+    ],
+)
+def test_lcs_length(pred, target, expected):
+    """Check the LCS length in both input orders."""
+    assert _lcs(pred, target) == expected
+    assert _lcs(target, pred) == expected
+
+
+def test_lcs_full_table():
+    """Check that rows represent target prefixes and columns represent prediction prefixes."""
+    table = _lcs(["a", "b", "a"], ["b", "a"], return_full_table=True)
+    assert table == [[0, 0, 0, 0], [0, 0, 1, 1], [0, 1, 1, 2]]
+
+
+@pytest.mark.skipif(not _ROUGE_SCORE_AVAILABLE, reason="requires the rouge-score reference implementation")
+def test_lcs_matches_reference():
+    """Compare lengths and exact target indices with full-table DP across bit boundaries and ties."""
+    from rouge_score.rouge_scorer import lcs_ind
+
+    rng = random.Random(42)  # noqa: S311
+    sizes = (0, 1, 2, 29, 30, 31, 63, 64, 65, 129)
+    for m in sizes:
+        for n in sizes:
+            pred = rng.choices(["a", "b", "c"], k=m)
+            target = rng.choices(["a", "b", "c"], k=n)
+            expected = lcs_ind(target, pred)
+            columns = list(_lcs_rows(_lcs_masks(target), pred))
+            assert _lcs(pred, target) == len(expected)
+            assert _backtracked_lcs(columns, pred, target) == expected
+
+
+def test_lcs_sparse_matches():
+    """Keep the original target positions when skipping masks for tokens absent from short predictions."""
+    target = [str(i) for i in range(4096)]
+    preds = [["4095", "3"], ["2048"]]
+    assert _union_lcs(preds, target) == ["3", "2048"]
+
+
+@pytest.mark.parametrize(
+    ("preds", "target", "expected"),
+    [
+        ([], ["a"], []),
+        ([["a"]], [], []),
+        ([[], ["b"]], ["a"], []),
+        # The first prediction can match either token. Both predictions must select the same "a".
+        ([["b", "a"], ["a"]], ["a", "b"], ["a"]),
+        # The first prediction matches the last "a", while the second matches the first "a".
+        ([["a"], ["a", "b"]], ["a", "b", "a"], ["a", "b", "a"]),
+        # Skipping the trailing prediction requires inspecting a bit beyond the first 64 positions.
+        ([["a", "b", "c"]], ["x"] * 65 + ["a", "b"], ["a", "b"]),
+    ],
+)
+def test_lcs_union_backtracking(preds, target, expected):
+    """Check which target positions contribute to ROUGE-Lsum when several LCS alignments are valid."""
+    assert _union_lcs(preds, target) == expected
 
 
 def test_rouge_metric_raises_errors_and_warnings():
