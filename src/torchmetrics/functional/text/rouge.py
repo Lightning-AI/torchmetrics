@@ -93,19 +93,24 @@ def _compute_metrics(hits_or_lcs: int, pred_len: int, target_len: int) -> dict[s
     return {"precision": tensor(precision), "recall": tensor(recall), "fmeasure": tensor(fmeasure)}
 
 
-def _lcs_masks(tokens: Sequence[str]) -> dict[str, int]:
+def _lcs_masks(tokens: Sequence[str], vocabulary: Optional[set[str]] = None) -> dict[str, int]:
     """Map each token to the bits at which it occurs, starting with the least significant bit."""
     masks: dict[str, int] = {}
     for i, token in enumerate(tokens):
-        masks[token] = masks.get(token, 0) | (1 << i)
+        if vocabulary is None or token in vocabulary:
+            masks[token] = masks.get(token, 0) | (1 << i)
     return masks
 
 
 def _lcs_rows(masks: dict[str, int], tokens: Sequence[str]) -> Iterator[int]:
     """Yield bit-parallel LCS rows, including the empty prefix.
 
-    Bit i is set if extending the masked prefix from i to i + 1 increases the LCS length.
-    The number of set bits therefore gives the length for the whole row.
+    Bit i is set if extending the masked prefix from i to i + 1 increases the LCS length. The number of set bits
+    therefore gives the length for the whole row.
+
+    Reference:
+        Allison and Dix (1986), A bit-string longest-common-subsequence algorithm.
+        https://doi.org/10.1016/0020-0190(86)90091-8
 
     """
     row = 0
@@ -121,11 +126,15 @@ def _lcs(
     pred_tokens: Sequence[str], target_tokens: Sequence[str], return_full_table: bool = False
 ) -> Union[int, Sequence[Sequence[int]]]:
     """Return the LCS length or a table with target prefixes in rows and prediction prefixes in columns."""
-    if not return_full_table and len(pred_tokens) > len(target_tokens):
-        pred_tokens, target_tokens = target_tokens, pred_tokens
+    vocabulary = None
+    if len(pred_tokens) > len(target_tokens):
+        if return_full_table:
+            vocabulary = set(target_tokens)
+        else:
+            pred_tokens, target_tokens = target_tokens, pred_tokens
 
     table = []
-    for row in _lcs_rows(_lcs_masks(pred_tokens), target_tokens):
+    for row in _lcs_rows(_lcs_masks(pred_tokens, vocabulary), target_tokens):
         if return_full_table:
             prefix = [0]
             for i in range(len(pred_tokens)):
@@ -144,7 +153,7 @@ def _backtracked_lcs(columns: Sequence[int], pred_tokens: Sequence[str], target_
             indices.append(j - 1)
             i -= 1
             j -= 1
-        elif columns[i] & (1 << (j - 1)):
+        elif (columns[i] >> (j - 1)) & 1:
             # Moving up would decrease the length, so only the left neighbor is optimal.
             i -= 1
         else:
@@ -157,7 +166,11 @@ def _backtracked_lcs(columns: Sequence[int], pred_tokens: Sequence[str], target_
 def _union_lcs(pred_tokens_list: Sequence[Sequence[str]], target_tokens: Sequence[str]) -> Sequence[str]:
     """Return the union of matched target positions across predicted sentences, in target order."""
     # Mask the target so each bit encodes a vertical difference in the original table.
-    masks = _lcs_masks(target_tokens)
+    # Avoid allocating a wide mask for every distinct target token when predictions are short.
+    vocabulary = None
+    if len(target_tokens) > sum(map(len, pred_tokens_list)):
+        vocabulary = {token for pred in pred_tokens_list for token in pred}
+    masks = _lcs_masks(target_tokens, vocabulary)
     indices: set[int] = set()
     for pred_tokens in pred_tokens_list:
         columns = list(_lcs_rows(masks, pred_tokens))
