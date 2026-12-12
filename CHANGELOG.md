@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed `PESQ` metric aborting on a batch containing a sample the backend cannot score, which now returns `nan` for that sample instead of raising ([#3304](https://github.com/Lightning-AI/torchmetrics/issues/3304))
 
-- Fixed `signal_noise_ratio`, `scale_invariant_signal_noise_ratio`, `scale_invariant_signal_distortion_ratio` and `source_aggregated_signal_distortion_ratio` raising a `TypeError` for integer waveforms ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
+- Fixed `signal_noise_ratio`, `scale_invariant_signal_noise_ratio`, `scale_invariant_signal_distortion_ratio` and `source_aggregated_signal_distortion_ratio` raising a `TypeError` for integer waveforms ([#3751](https://github.com/Lightning-AI/torchmetrics/pull/3751))
 
 - Fixed swapped hypothesis and reference arguments in `TER`, which made an empty hypothesis score a perfect 0.0 ([#3479](https://github.com/Lightning-AI/torchmetrics/pull/3479))
 
