@@ -118,3 +118,13 @@ def test_correct_args():
 
     with pytest.raises(RuntimeError, match="Expected input `img` to.*"):
         _ = total_variation(torch.randn(1, 2, 3))
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int8, torch.int16])
+def test_total_variation_small_integer_dtypes(dtype):
+    """Test that the total variation of small integer images does not wrap around (e.g. 0 - 255 for uint8)."""
+    img = torch.randint(torch.iinfo(dtype).min, torch.iinfo(dtype).max + 1, (4, 3, 8, 9), dtype=dtype)
+    assert torch.equal(total_variation(img, reduction="none").float(), total_variation(img.float(), reduction="none"))
+    metric = TotalVariation(reduction="sum")
+    metric.update(img)
+    assert torch.allclose(metric.compute().float(), total_variation(img.float(), reduction="sum"))

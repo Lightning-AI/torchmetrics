@@ -13,6 +13,7 @@
 # limitations under the License.
 from typing import Optional, Union
 
+import torch
 from torch import Tensor
 from typing_extensions import Literal
 
@@ -21,6 +22,8 @@ def _total_variation_update(img: Tensor) -> tuple[Tensor, int]:
     """Compute total variation statistics on current batch."""
     if img.ndim != 4:
         raise RuntimeError(f"Expected input `img` to be an 4D tensor, but got {img.shape}")
+    if img.dtype in (torch.bool, torch.uint8, torch.int8, torch.int16):  # differences would wrap around or overflow
+        img = img.to(torch.int32)
     diff1 = img[..., 1:, :] - img[..., :-1, :]
     diff2 = img[..., :, 1:] - img[..., :, :-1]
 

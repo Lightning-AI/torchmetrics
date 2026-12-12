@@ -90,3 +90,13 @@ def test_image_gradients(batch_size=1, height=5, width=5, channels=1):
 
     assert torch.allclose(dy, true_dy), "dy fails test"
     assert torch.allclose(dx, true_dx), "dx fails tests"
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int8, torch.int16])
+def test_image_gradients_small_integer_dtypes(dtype):
+    """Test that gradients of small integer images do not wrap around (e.g. 0 - 255 for uint8)."""
+    image = torch.randint(torch.iinfo(dtype).min, torch.iinfo(dtype).max + 1, (2, 3, 6, 7), dtype=dtype)
+    dy, dx = image_gradients(image)
+    ref_dy, ref_dx = image_gradients(image.float())
+    assert torch.equal(dy.float(), ref_dy)
+    assert torch.equal(dx.float(), ref_dx)
