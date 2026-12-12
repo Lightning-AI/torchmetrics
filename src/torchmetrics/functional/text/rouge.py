@@ -13,7 +13,7 @@
 # limitations under the License.
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any, Callable, List, Optional, Union
 
 import torch
@@ -93,75 +93,76 @@ def _compute_metrics(hits_or_lcs: int, pred_len: int, target_len: int) -> dict[s
     return {"precision": tensor(precision), "recall": tensor(recall), "fmeasure": tensor(fmeasure)}
 
 
+def _lcs_masks(tokens: Sequence[str]) -> dict[str, int]:
+    """Map each token to the bits at which it occurs, starting with the least significant bit."""
+    masks: dict[str, int] = {}
+    for i, token in enumerate(tokens):
+        masks[token] = masks.get(token, 0) | (1 << i)
+    return masks
+
+
+def _lcs_rows(masks: dict[str, int], tokens: Sequence[str]) -> Iterator[int]:
+    """Yield bit-parallel LCS rows, including the empty prefix.
+
+    Bit i is set if extending the masked prefix from i to i + 1 increases the LCS length.
+    The number of set bits therefore gives the length for the whole row.
+
+    """
+    row = 0
+    yield row
+    for token in tokens:
+        candidates = row | masks.get(token, 0)
+        # Subtraction propagates a borrow to the first candidate after each previous increase.
+        row = candidates & ~(candidates - ((row << 1) | 1))
+        yield row
+
+
 def _lcs(
     pred_tokens: Sequence[str], target_tokens: Sequence[str], return_full_table: bool = False
 ) -> Union[int, Sequence[Sequence[int]]]:
-    """DP algorithm to compute the length of the longest common subsequence.
+    """Return the LCS length or a table with target prefixes in rows and prediction prefixes in columns."""
+    if not return_full_table and len(pred_tokens) > len(target_tokens):
+        pred_tokens, target_tokens = target_tokens, pred_tokens
 
-    Args:
-        pred_tokens: A tokenized predicted sentence.
-        target_tokens: A tokenized target sentence.
-        return_full_table: If the full table of logest common subsequence should be returned or just the largest
-
-    """
-    lcs = [[0] * (len(pred_tokens) + 1) for _ in range(len(target_tokens) + 1)]
-    for i in range(1, len(target_tokens) + 1):
-        for j in range(1, len(pred_tokens) + 1):
-            if target_tokens[i - 1] == pred_tokens[j - 1]:
-                lcs[i][j] = lcs[i - 1][j - 1] + 1
-            else:
-                lcs[i][j] = max(lcs[i - 1][j], lcs[i][j - 1])
-    if return_full_table:
-        return lcs
-    return lcs[-1][-1]
+    table = []
+    for row in _lcs_rows(_lcs_masks(pred_tokens), target_tokens):
+        if return_full_table:
+            prefix = [0]
+            for i in range(len(pred_tokens)):
+                prefix.append(prefix[-1] + ((row >> i) & 1))
+            table.append(prefix)
+    return table if return_full_table else row.bit_count()
 
 
-def _backtracked_lcs(
-    lcs_table: Sequence[Sequence[int]], pred_tokens: Sequence[str], target_tokens: Sequence[str]
-) -> Sequence[int]:
-    """Backtrack LCS table.
-
-    Args:
-        lcs_table: A table containing information for the calculation of the longest common subsequence.
-        pred_tokens: A tokenized predicted sentence.
-        target_tokens: A tokenized target sentence.
-
-    """
+def _backtracked_lcs(columns: Sequence[int], pred_tokens: Sequence[str], target_tokens: Sequence[str]) -> Sequence[int]:
+    """Recover the matched target indices from compressed LCS columns."""
     i = len(pred_tokens)
     j = len(target_tokens)
-    backtracked_lcs: list[int] = []
+    indices: list[int] = []
     while i > 0 and j > 0:
         if pred_tokens[i - 1] == target_tokens[j - 1]:
-            backtracked_lcs.insert(0, j - 1)
+            indices.append(j - 1)
             i -= 1
             j -= 1
-        elif lcs_table[j][i - 1] > lcs_table[j - 1][i]:
+        elif columns[i] & (1 << (j - 1)):
+            # Moving up would decrease the length, so only the left neighbor is optimal.
             i -= 1
         else:
+            # Prefer moving up on ties to preserve the target indices used by ROUGE-Lsum.
             j -= 1
-    return backtracked_lcs
+    indices.reverse()
+    return indices
 
 
 def _union_lcs(pred_tokens_list: Sequence[Sequence[str]], target_tokens: Sequence[str]) -> Sequence[str]:
-    r"""Find union LCS between a target sentence and iterable of predicted tokens.
-
-    Args:
-        pred_tokens_list: A tokenized predicted sentence split by ``'\n'``.
-        target_tokens: A tokenized single part of target sentence split by ``'\n'``.
-
-    """
-
-    def lcs_ind(pred_tokens: Sequence[str], target_tokens: Sequence[str]) -> Sequence[int]:
-        """Return one of the longest of longest common subsequence via backtracked lcs table."""
-        lcs_table: Sequence[Sequence[int]] = _lcs(pred_tokens, target_tokens, return_full_table=True)  # type: ignore
-        return _backtracked_lcs(lcs_table, pred_tokens, target_tokens)
-
-    def find_union(lcs_tables: Sequence[Sequence[int]]) -> Sequence[int]:
-        """Find union LCS given a list of LCS."""
-        return sorted(set().union(*lcs_tables))
-
-    lcs_tables = [lcs_ind(pred_tokens, target_tokens) for pred_tokens in pred_tokens_list]
-    return [target_tokens[i] for i in find_union(lcs_tables)]
+    """Return the union of matched target positions across predicted sentences, in target order."""
+    # Mask the target so each bit encodes a vertical difference in the original table.
+    masks = _lcs_masks(target_tokens)
+    indices: set[int] = set()
+    for pred_tokens in pred_tokens_list:
+        columns = list(_lcs_rows(masks, pred_tokens))
+        indices.update(_backtracked_lcs(columns, pred_tokens, target_tokens))
+    return [target_tokens[i] for i in sorted(indices)]
 
 
 def _normalize_and_tokenize_text(

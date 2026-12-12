@@ -22,7 +22,7 @@ import torch
 from torch import Tensor
 from typing_extensions import Literal
 
-from torchmetrics.functional.text.rouge import rouge_score
+from torchmetrics.functional.text.rouge import _lcs, _union_lcs, rouge_score
 from torchmetrics.text.rouge import ROUGEScore
 from torchmetrics.utilities.imports import _NLTK_AVAILABLE, _ROUGE_SCORE_AVAILABLE
 from unittests._helpers import skip_on_connection_issues
@@ -166,6 +166,50 @@ class TestROUGEScore(TextTester):
             metric_args=metric_args,
             key=pl_rouge_metric_key,
         )
+
+
+@pytest.mark.parametrize(
+    ("pred", "target", "expected"),
+    [
+        ([], [], 0),
+        ([], ["a"], 0),
+        (["a", "b"], ["a", "b"], 2),
+        (["ab", "c"], ["a", "bc"], 0),
+        (["a", "b", "c"], ["c", "b", "a"], 1),
+        (["a", "a", "a"], ["a"], 1),
+        (("red", "blue", "green"), ("red", "green"), 2),
+        (["a", "b"] * 65, ["b", "a"] * 65, 129),
+    ],
+)
+def test_lcs_length(pred, target, expected):
+    """Check the LCS length in both input orders."""
+    assert _lcs(pred, target) == expected
+    assert _lcs(target, pred) == expected
+
+
+def test_lcs_full_table():
+    """Check that rows represent target prefixes and columns represent prediction prefixes."""
+    table = _lcs(["a", "b", "a"], ["b", "a"], return_full_table=True)
+    assert table == [[0, 0, 0, 0], [0, 0, 1, 1], [0, 1, 1, 2]]
+
+
+@pytest.mark.parametrize(
+    ("preds", "target", "expected"),
+    [
+        ([], ["a"], []),
+        ([["a"]], [], []),
+        ([[], ["b"]], ["a"], []),
+        # The first prediction can match either token. Both predictions must select the same "a".
+        ([["b", "a"], ["a"]], ["a", "b"], ["a"]),
+        # The first prediction matches the last "a", while the second matches the first "a".
+        ([["a"], ["a", "b"]], ["a", "b", "a"], ["a", "b", "a"]),
+        # Skipping the trailing prediction requires inspecting a bit beyond the first 64 positions.
+        ([["a", "b", "c"]], ["x"] * 65 + ["a", "b"], ["a", "b"]),
+    ],
+)
+def test_lcs_union_backtracking(preds, target, expected):
+    """Check which target positions contribute to ROUGE-Lsum when several LCS alignments are valid."""
+    assert _union_lcs(preds, target) == expected
 
 
 def test_rouge_metric_raises_errors_and_warnings():
