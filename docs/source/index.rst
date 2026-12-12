@@ -249,16 +249,16 @@ Or directly from conda
 
 .. toctree::
    :maxdepth: 2
-   :name: video
-   :caption: Video
+   :name: timeseries
+   :caption: Time Series
    :glob:
 
    timeseries/*
 
 .. toctree::
    :maxdepth: 2
-   :name: timeseries
-   :caption: Time Series
+   :name: video
+   :caption: Video
    :glob:
 
    video/*
