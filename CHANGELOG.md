@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed `PerceptualPathLength` ignoring the `batch_size` argument, which left it running at the functional default of 64 ([#3482](https://github.com/Lightning-AI/torchmetrics/pull/3482))
 
-- Fixed `image_gradients` and `total_variation` silently wrapping around for `uint8` and overflowing for `int8`/`int16` images ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
+- Fixed `image_gradients` and `total_variation` silently wrapping around for `uint8` and overflowing for `int8`/`int16` images ([#3749](https://github.com/Lightning-AI/torchmetrics/pull/3749))
 
 
 - Fixed `Metric` ignoring an active `torch.device` context manager on torch 2.3-2.7 ([#3448](https://github.com/Lightning-AI/torchmetrics/pull/3448))
