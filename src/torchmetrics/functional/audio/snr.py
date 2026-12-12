@@ -49,6 +49,10 @@ def signal_noise_ratio(preds: Tensor, target: Tensor, zero_mean: bool = False) -
 
     """
     _check_same_shape(preds, target)
+    if not preds.is_floating_point():
+        preds = preds.to(torch.get_default_dtype())
+    if not target.is_floating_point():
+        target = target.to(torch.get_default_dtype())
     eps = torch.finfo(preds.dtype).eps
 
     if zero_mean:

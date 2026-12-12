@@ -19,7 +19,12 @@ from mir_eval.separation import bss_eval_images as mir_eval_bss_eval_images
 from torch import Tensor
 
 from torchmetrics.audio import SignalNoiseRatio
-from torchmetrics.functional.audio import signal_noise_ratio
+from torchmetrics.functional.audio import (
+    scale_invariant_signal_distortion_ratio,
+    scale_invariant_signal_noise_ratio,
+    signal_noise_ratio,
+    source_aggregated_signal_distortion_ratio,
+)
 from unittests import _Input
 from unittests._helpers import seed_all
 from unittests._helpers.testers import MetricTester
@@ -117,3 +122,19 @@ def test_error_on_different_shape(metric_class=SignalNoiseRatio):
     metric = metric_class()
     with pytest.raises(RuntimeError, match="Predictions and targets are expected to have the same shape"):
         metric(torch.randn(100), torch.randn(50))
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        signal_noise_ratio,
+        scale_invariant_signal_noise_ratio,
+        scale_invariant_signal_distortion_ratio,
+        source_aggregated_signal_distortion_ratio,
+    ],
+)
+def test_integer_waveforms(metric):
+    """Test that integer (e.g. int16 PCM) waveforms give the same result as their float counterparts."""
+    preds = torch.randint(-1000, 1000, (2, 2, 100), dtype=torch.int16)
+    target = torch.randint(-1000, 1000, (2, 2, 100), dtype=torch.int16)
+    assert torch.allclose(metric(preds, target), metric(preds.float(), target.float()))
