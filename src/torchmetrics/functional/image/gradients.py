@@ -27,6 +27,8 @@ def _image_gradients_validate(img: Tensor) -> None:
 def _compute_image_gradients(img: Tensor) -> tuple[Tensor, Tensor]:
     """Compute image gradients (dy/dx) for a given image."""
     batch_size, channels, height, width = img.shape
+    if img.dtype in (torch.bool, torch.uint8, torch.int8, torch.int16):  # differences would wrap around or overflow
+        img = img.to(torch.int32)
 
     dy = img[..., 1:, :] - img[..., :-1, :]
     dx = img[..., :, 1:] - img[..., :, :-1]
