@@ -223,6 +223,10 @@ def scale_invariant_signal_distortion_ratio(preds: Tensor, target: Tensor, zero_
 
     """
     _check_same_shape(preds, target)
+    if not preds.is_floating_point():
+        preds = preds.to(torch.get_default_dtype())
+    if not target.is_floating_point():
+        target = target.to(torch.get_default_dtype())
     eps = torch.finfo(preds.dtype).eps
 
     if zero_mean:
@@ -284,6 +288,10 @@ def source_aggregated_signal_distortion_ratio(
     if preds.ndim < 2:
         raise RuntimeError(f"The preds and target should have the shape (..., spk, time), but {preds.shape} found")
 
+    if not preds.is_floating_point():
+        preds = preds.to(torch.get_default_dtype())
+    if not target.is_floating_point():
+        target = target.to(torch.get_default_dtype())
     eps = torch.finfo(preds.dtype).eps
 
     if zero_mean:
