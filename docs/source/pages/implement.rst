@@ -35,11 +35,13 @@ synchronized across distributed processes, refer to :meth:`~torchmetrics.Metric.
 
 Below is a basic implementation of a custom accuracy metric. In the ``__init__`` method we add the metric states
 ``correct`` and ``total``, which will be used to accumulate the number of correct predictions and the total number
-of predictions, respectively. In the ``update`` method we update the metric states based on the inputs to the metric.
-Finally, in the ``compute`` method we compute the final metric value based on the metric states.
+of predictions, respectively. The ``update`` method takes class scores of shape ``(N, C)`` and compares the index
+of the highest-scoring class for each sample with its target class index (targets have shape ``(N,)``).
+The ``compute`` method divides the number of correct predictions by the total across all updates.
 
 .. testcode::
 
+    import torch
     from torchmetrics import Metric
 
     class MyAccuracy(Metric):
@@ -48,16 +50,25 @@ Finally, in the ``compute`` method we compute the final metric value based on th
             self.add_state("correct", default=torch.tensor(0), dist_reduce_fx="sum")
             self.add_state("total", default=torch.tensor(0), dist_reduce_fx="sum")
 
-        def update(self, preds: Tensor, target: Tensor) -> None:
-            preds, target = self._input_format(preds, target)
+        def update(self, preds: torch.Tensor, target: torch.Tensor) -> None:
+            preds = preds.argmax(dim=1)
             if preds.shape != target.shape:
-                raise ValueError("preds and target must have the same shape")
+                raise ValueError("predicted class indices and target must have the same shape")
 
             self.correct += torch.sum(preds == target)
             self.total += target.numel()
 
-        def compute(self) -> Tensor:
+        def compute(self) -> torch.Tensor:
             return self.correct.float() / self.total
+
+    metric = MyAccuracy()
+    scores = torch.tensor([[0.1, 0.9], [0.8, 0.2]])
+    metric.update(scores, torch.tensor([1, 1]))
+    print(metric.compute())
+
+.. testoutput::
+
+    tensor(0.5000)
 
 A few important things to note:
 
