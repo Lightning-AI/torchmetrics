@@ -28,7 +28,7 @@ def _mean_iou_reshape_args(
     input_format: Literal["one-hot", "index", "mixed"] = "one-hot",
 ) -> Tuple[Tensor, Tensor]:
     """Reshape tensors to 3D if needed."""
-    if input_format == "one-hot":
+    if input_format != "index":
         return preds, targets
 
     if preds.dim() == 1:
