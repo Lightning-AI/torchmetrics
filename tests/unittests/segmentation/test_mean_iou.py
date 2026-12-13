@@ -197,3 +197,17 @@ def test_mean_iou_perfect_prediction():
     expected_ious = [1.0, 1.0, 1.0]
     for idx, (iou, iou_func) in enumerate(zip(miou_per_class, miou_func)):
         assert iou == iou_func == expected_ious[idx]
+
+
+@pytest.mark.parametrize("one_hot_preds", [True, False])
+def test_mean_iou_mixed_1d(one_hot_preds: bool) -> None:
+    """Mixed inputs with one spatial dimension should preserve the batch axis."""
+    indices = torch.tensor([[0, 1, 2, 2], [0, 0, 1, 2]])
+    labels = torch.tensor([[0, 1, 2, 2], [0, 1, 1, 2]])
+    one_hot = torch.nn.functional.one_hot(labels, num_classes=3).movedim(-1, 1).bool()
+    preds, target = (one_hot, indices) if one_hot_preds else (indices, one_hot)
+    expected = torch.tensor([[1.0, 1.0, 1.0], [0.5, 0.5, 1.0]])
+
+    torch.testing.assert_close(mean_iou(preds, target, input_format="mixed", per_class=True), expected)
+    metric = MeanIoU(input_format="mixed", per_class=True)
+    torch.testing.assert_close(metric(preds, target), expected.mean(dim=0))
