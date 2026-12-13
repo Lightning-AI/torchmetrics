@@ -88,8 +88,9 @@ def _binary_specificity_at_sensitivity_compute(
     thresholds: Optional[Tensor],
     min_sensitivity: float,
     pos_label: int = 1,
+    normalization: Optional[Literal["sigmoid", "softmax"]] = "sigmoid",
 ) -> tuple[Tensor, Tensor]:
-    fpr, sensitivity, thresholds = _binary_roc_compute(state, thresholds, pos_label)
+    fpr, sensitivity, thresholds = _binary_roc_compute(state, thresholds, pos_label, normalization)
     specificity = _convert_fpr_to_specificity(fpr)
     return _specificity_at_sensitivity(specificity, sensitivity, thresholds, min_sensitivity)
 

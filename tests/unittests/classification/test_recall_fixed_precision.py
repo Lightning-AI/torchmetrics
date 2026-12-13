@@ -466,3 +466,14 @@ def test_binary_recall_at_fixed_precision_nan_threshold():
 
     assert recall == 0.0
     assert torch.isnan(threshold), "Expected NaN when no precision condition is met"
+
+
+def test_binary_recall_at_fixed_precision_normalization_none_returns_raw_threshold():
+    """Check that disabling normalization keeps the exact-path threshold on the raw score scale."""
+    preds = torch.tensor([-2.0, -0.5, 0.5, 2.0])
+    target = torch.tensor([0, 0, 1, 1])
+
+    metric = BinaryRecallAtFixedPrecision(min_precision=0.7, thresholds=None, normalization=None)
+    _, threshold = metric(preds, target)
+
+    assert torch.allclose(threshold, torch.tensor(0.5))

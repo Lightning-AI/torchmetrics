@@ -66,7 +66,7 @@ def _binary_clf_curve(
         # pred typically has many tied values. Here we extract
         # the indices associated with the distinct values. We also
         # concatenate a value for the end of the curve.
-        distinct_value_indices = torch.where(preds[1:] - preds[:-1])[0]
+        distinct_value_indices = torch.where(preds[1:] != preds[:-1])[0]
         # torch.cat instead of F.pad, which corrupts 1D tensors of 65535+ elements on MPS (see #1727)
         threshold_idxs = torch.cat([distinct_value_indices, distinct_value_indices.new_tensor([target.size(0) - 1])])
         target = (target == pos_label).to(torch.long)
@@ -172,7 +172,7 @@ def _binary_precision_recall_curve_format(
 
     - flattens additional dimensions
     - Remove all datapoints that should be ignored
-    - Applies sigmoid if pred tensor not in [0,1] range
+    - Applies sigmoid if pred tensor not in [0,1] range and ``thresholds`` is not ``None``
     - Format thresholds arg to be a tensor
 
     """
@@ -183,7 +183,14 @@ def _binary_precision_recall_curve_format(
         preds = preds[idx]
         target = target[idx]
 
-    preds = normalize_logits_if_needed(preds, normalization)
+    if thresholds is None:
+        # On the exact path only score order matters, which any strictly monotone transform
+        # preserves, so logits are stored untransformed. This keeps confident low-precision
+        # logits from saturating and makes the result independent of update batching.
+        if preds.dtype in (torch.float16, torch.bfloat16):
+            preds = preds.float()
+    else:
+        preds = normalize_logits_if_needed(preds, normalization)
 
     thresholds = _adjust_threshold_arg(thresholds, preds.device)
     return preds, target, thresholds
@@ -284,6 +291,7 @@ def _binary_precision_recall_curve_compute(
     state: Union[Tensor, tuple[Tensor, Tensor]],
     thresholds: Optional[Tensor],
     pos_label: int = 1,
+    normalization: Optional[Literal["sigmoid", "softmax"]] = "sigmoid",
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Compute the final pr-curve.
 
@@ -302,6 +310,10 @@ def _binary_precision_recall_curve_compute(
         return precision, recall, thresholds
 
     fps, tps, thresholds = _binary_clf_curve(state[0], state[1], pos_label=pos_label)
+    if normalization is not None and ((state[0] < 0) | (state[0] > 1)).any():
+        # Logits are stored untransformed on the exact path; report thresholds on the
+        # probability scale as before when normalization is enabled.
+        thresholds = thresholds.sigmoid()
     precision = tps / (tps + fps)
     recall = tps / tps[-1]
     if (state[1] == 0).all():  # all labels are negative, recall is undefined

@@ -491,3 +491,14 @@ def test_wrapper_class(metric, kwargs, base_metric=SensitivityAtSpecificity):
         instance = base_metric(**kwargs)
         assert isinstance(instance, metric)
         assert isinstance(instance, Metric)
+
+
+def test_binary_sensitivity_at_specificity_normalization_none_returns_raw_threshold():
+    """Check that disabling normalization keeps the exact-path threshold on the raw score scale."""
+    preds = torch.tensor([-2.0, -0.5, 0.5, 2.0])
+    target = torch.tensor([0, 0, 1, 1])
+
+    metric = BinarySensitivityAtSpecificity(min_specificity=1.0, thresholds=None, normalization=None)
+    _, threshold = metric(preds, target)
+
+    assert torch.allclose(threshold, torch.tensor(0.5))

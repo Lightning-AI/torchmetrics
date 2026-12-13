@@ -560,3 +560,30 @@ def test_binary_update_paths_agree():
         vectorized = _binary_precision_recall_curve_update_vectorized(preds, target, thresholds)
         looped = _binary_precision_recall_curve_update_loop(preds, target, thresholds)
         assert torch.equal(vectorized, looped)
+
+
+def test_binary_precision_recall_curve_exact_path_normalization_none_returns_raw_thresholds():
+    """Check that disabling normalization keeps exact-path thresholds on the raw score scale."""
+    preds = torch.tensor([-2.0, -0.5, 0.5, 2.0])
+    target = torch.tensor([0, 0, 1, 1])
+    raw_thresholds = preds.sort().values
+
+    metric = BinaryPrecisionRecallCurve(thresholds=None, normalization=None)
+    _, _, thresholds = metric(preds, target)
+    assert torch.allclose(thresholds, raw_thresholds)
+
+    default_metric = BinaryPrecisionRecallCurve(thresholds=None)
+    _, _, default_thresholds = default_metric(preds, target)
+    assert torch.allclose(default_thresholds, raw_thresholds.sigmoid())
+
+
+def test_binary_precision_recall_curve_exact_path_tied_infinities():
+    """Each group of tied infinite logits should contribute a single point to the curve."""
+    preds = torch.tensor([-torch.inf, -torch.inf, torch.inf, torch.inf])
+    target = torch.tensor([0, 1, 1, 0])
+
+    precision, recall, thresholds = binary_precision_recall_curve(preds, target, thresholds=None)
+
+    assert torch.equal(thresholds, torch.tensor([0.0, 1.0]))
+    assert torch.equal(precision, torch.tensor([0.5, 0.5, 1.0]))
+    assert torch.equal(recall, torch.tensor([1.0, 0.5, 0.0]))

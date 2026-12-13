@@ -131,7 +131,7 @@ class BinaryPrecisionAtFixedRecall(BinaryPrecisionRecallCurve):
         """Compute metric."""
         state = (dim_zero_cat(self.preds), dim_zero_cat(self.target)) if self.thresholds is None else self.confmat
         return _binary_recall_at_fixed_precision_compute(
-            state, self.thresholds, self.min_recall, reduce_fn=_precision_at_recall
+            state, self.thresholds, self.min_recall, reduce_fn=_precision_at_recall, normalization=self.normalization
         )
 
     def plot(  # type: ignore[override]

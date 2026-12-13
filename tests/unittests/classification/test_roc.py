@@ -465,3 +465,18 @@ def test_wrapper_class(metric, kwargs, base_metric=ROC):
         instance = base_metric(**kwargs)
         assert isinstance(instance, metric)
         assert isinstance(instance, Metric)
+
+
+def test_binary_roc_exact_path_normalization_none_returns_raw_thresholds():
+    """Check that disabling normalization keeps exact-path thresholds on the raw score scale."""
+    preds = torch.tensor([-2.0, -0.5, 0.5, 2.0])
+    target = torch.tensor([0, 0, 1, 1])
+    raw_thresholds = preds.sort(descending=True).values
+
+    metric = BinaryROC(thresholds=None, normalization=None)
+    _, _, thresholds = metric(preds, target)
+    assert torch.allclose(thresholds[1:], raw_thresholds)
+
+    default_metric = BinaryROC(thresholds=None)
+    _, _, default_thresholds = default_metric(preds, target)
+    assert torch.allclose(default_thresholds[1:], raw_thresholds.sigmoid())

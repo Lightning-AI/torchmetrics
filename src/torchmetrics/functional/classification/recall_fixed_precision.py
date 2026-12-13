@@ -94,8 +94,9 @@ def _binary_recall_at_fixed_precision_compute(
     min_precision: float,
     pos_label: int = 1,
     reduce_fn: Callable = _recall_at_precision,
+    normalization: Optional[Literal["sigmoid", "softmax"]] = "sigmoid",
 ) -> tuple[Tensor, Tensor]:
-    precision, recall, thresholds = _binary_precision_recall_curve_compute(state, thresholds, pos_label)
+    precision, recall, thresholds = _binary_precision_recall_curve_compute(state, thresholds, pos_label, normalization)
     return reduce_fn(precision, recall, thresholds, min_precision)
 
 

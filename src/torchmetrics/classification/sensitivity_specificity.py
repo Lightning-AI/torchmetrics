@@ -125,7 +125,9 @@ class BinarySensitivityAtSpecificity(BinaryPrecisionRecallCurve):
     def compute(self) -> tuple[Tensor, Tensor]:  # type: ignore[override]
         """Compute metric."""
         state = (_cat(self.preds), _cat(self.target)) if self.thresholds is None else self.confmat
-        return _binary_sensitivity_at_specificity_compute(state, self.thresholds, self.min_specificity)
+        return _binary_sensitivity_at_specificity_compute(
+            state, self.thresholds, self.min_specificity, normalization=self.normalization
+        )
 
 
 class MulticlassSensitivityAtSpecificity(MulticlassPrecisionRecallCurve):
