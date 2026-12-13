@@ -191,6 +191,19 @@ def test_binned_binary_auroc_with_hard_predictions_stateful():
     assert torch.allclose(exact, binned, atol=1e-6)
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("repeat", [1, 25_001])
+def test_binned_binary_auroc_low_precision_logits(dtype, repeat):
+    """Check that both binned update paths distinguish confident half-precision logits."""
+    preds = torch.tensor([10.0, 9.0], dtype=dtype).repeat(repeat)
+    target = torch.tensor([1, 0]).repeat(repeat)
+    thresholds = [0.0, 0.9999, 1.0]
+
+    expected = binary_auroc(preds.float(), target, thresholds=thresholds)
+    torch.testing.assert_close(expected, torch.tensor(1.0))
+    torch.testing.assert_close(binary_auroc(preds, target, thresholds=thresholds), expected)
+
+
 def _reference_sklearn_auroc_multiclass(preds, target, average="macro", ignore_index=None):
     preds = np.moveaxis(preds.numpy(), 1, -1).reshape((-1, preds.shape[1]))
     target = target.numpy().flatten()

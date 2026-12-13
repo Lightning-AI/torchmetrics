@@ -183,6 +183,8 @@ def _binary_precision_recall_curve_format(
         preds = preds[idx]
         target = target[idx]
 
+    if thresholds is not None and normalization is not None and preds.dtype in (torch.float16, torch.bfloat16):
+        preds = preds.float()
     preds = normalize_logits_if_needed(preds, normalization)
 
     thresholds = _adjust_threshold_arg(thresholds, preds.device)
