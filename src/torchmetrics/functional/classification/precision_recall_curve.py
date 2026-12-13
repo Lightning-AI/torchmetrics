@@ -66,7 +66,7 @@ def _binary_clf_curve(
         # pred typically has many tied values. Here we extract
         # the indices associated with the distinct values. We also
         # concatenate a value for the end of the curve.
-        distinct_value_indices = torch.where(preds[1:] - preds[:-1])[0]
+        distinct_value_indices = torch.where(preds[1:] != preds[:-1])[0]
         # torch.cat instead of F.pad, which corrupts 1D tensors of 65535+ elements on MPS (see #1727)
         threshold_idxs = torch.cat([distinct_value_indices, distinct_value_indices.new_tensor([target.size(0) - 1])])
         target = (target == pos_label).to(torch.long)
