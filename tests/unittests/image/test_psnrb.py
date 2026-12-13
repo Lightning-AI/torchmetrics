@@ -157,7 +157,9 @@ def test_psnrb_batch_size_and_update_invariance():
     )
 
     single = peak_signal_noise_ratio_with_blocked_effect(preds, target, data_range=1.0)
-    batched = peak_signal_noise_ratio_with_blocked_effect(preds.repeat(8, 1, 1, 1), target.repeat(8, 1, 1, 1), data_range=1.0)
+    batched = peak_signal_noise_ratio_with_blocked_effect(
+        preds.repeat(8, 1, 1, 1), target.repeat(8, 1, 1, 1), data_range=1.0
+    )
     torch.testing.assert_close(batched, single)
 
     metric = PeakSignalNoiseRatioWithBlockedEffect(data_range=1.0)
