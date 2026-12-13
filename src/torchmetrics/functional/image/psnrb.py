@@ -50,10 +50,10 @@ def _compute_bef(x: Tensor, block_size: int = 8) -> Tensor:
     v_b = torch.tensor(range(block_size - 1, height - 1, block_size))
     v_bc = torch.tensor(list(set(v.tolist()).symmetric_difference(v_b.tolist())))
 
-    d_b = (x[:, :, :, h_b] - x[:, :, :, h_b + 1]).pow(2.0).sum()
-    d_bc = (x[:, :, :, h_bc] - x[:, :, :, h_bc + 1]).pow(2.0).sum()
-    d_b += (x[:, :, v_b, :] - x[:, :, v_b + 1, :]).pow(2.0).sum()
-    d_bc += (x[:, :, v_bc, :] - x[:, :, v_bc + 1, :]).pow(2.0).sum()
+    d_b = (x[:, :, :, h_b] - x[:, :, :, h_b + 1]).pow(2.0).sum(dim=(1, 2, 3))
+    d_bc = (x[:, :, :, h_bc] - x[:, :, :, h_bc + 1]).pow(2.0).sum(dim=(1, 2, 3))
+    d_b += (x[:, :, v_b, :] - x[:, :, v_b + 1, :]).pow(2.0).sum(dim=(1, 2, 3))
+    d_bc += (x[:, :, v_bc, :] - x[:, :, v_bc + 1, :]).pow(2.0).sum(dim=(1, 2, 3))
 
     n_hb = height * (width / block_size) - 1
     n_hbc = (height * (width - 1)) - n_hb
@@ -61,8 +61,8 @@ def _compute_bef(x: Tensor, block_size: int = 8) -> Tensor:
     n_vbc = (width * (height - 1)) - n_vb
     d_b /= n_hb + n_vb
     d_bc /= n_hbc + n_vbc
-    t = math.log2(block_size) / math.log2(min(height, width)) if d_b > d_bc else 0
-    return t * (d_b - d_bc)
+    t = math.log2(block_size) / math.log2(min(height, width))
+    return torch.where(d_b > d_bc, t * (d_b - d_bc), torch.zeros_like(d_b))
 
 
 def _psnrb_compute(
@@ -70,6 +70,7 @@ def _psnrb_compute(
     bef: Tensor,
     num_obs: Tensor,
     data_range: Tensor,
+    num_images: Tensor,
 ) -> Tensor:
     """Computes peak signal-to-noise ratio.
 
@@ -80,11 +81,11 @@ def _psnrb_compute(
         data_range: the range of the data.
 
     """
-    sum_squared_error = sum_squared_error / num_obs + bef
+    sum_squared_error = sum_squared_error / num_obs + bef / num_images
     return 10 * torch.log10(data_range**2 / sum_squared_error)
 
 
-def _psnrb_update(preds: Tensor, target: Tensor, block_size: int = 8) -> tuple[Tensor, Tensor, Tensor]:
+def _psnrb_update(preds: Tensor, target: Tensor, block_size: int = 8) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """Updates and returns variables required to compute peak signal-to-noise ratio.
 
     Args:
@@ -95,8 +96,9 @@ def _psnrb_update(preds: Tensor, target: Tensor, block_size: int = 8) -> tuple[T
     """
     sum_squared_error = torch.sum(torch.pow(preds - target, 2))
     num_obs = tensor(target.numel(), device=target.device)
-    bef = _compute_bef(preds, block_size=block_size)
-    return sum_squared_error, bef, num_obs
+    bef = _compute_bef(preds, block_size=block_size).sum()
+    num_images = tensor(preds.shape[0], device=preds.device)
+    return sum_squared_error, bef, num_obs, num_images
 
 
 def peak_signal_noise_ratio_with_blocked_effect(
@@ -138,5 +140,5 @@ def peak_signal_noise_ratio_with_blocked_effect(
     else:
         data_range_val = tensor(float(data_range))
 
-    sum_squared_error, bef, num_obs = _psnrb_update(preds, target, block_size=block_size)
-    return _psnrb_compute(sum_squared_error, bef, num_obs, data_range_val)
+    sum_squared_error, bef, num_obs, num_images = _psnrb_update(preds, target, block_size=block_size)
+    return _psnrb_compute(sum_squared_error, bef, num_obs, data_range_val, num_images)
