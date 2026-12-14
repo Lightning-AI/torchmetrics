@@ -180,6 +180,53 @@ def test_distance_transform_non_square_input(metric):
     assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
 
 
+@pytest.mark.parametrize("rank", [2, 3])
+@pytest.mark.parametrize("metric", ["euclidean", "chessboard", "taxicab"])
+@pytest.mark.parametrize("engine", ["pytorch", "scipy"])
+def test_distance_transform_engine(rank, metric, engine):
+    """Check both engines on 2D and 3D inputs for every supported metric."""
+    case = torch.randint(0, 2, (6,) * rank)
+    case.view(-1)[0] = 0
+    case.view(-1)[1] = 1
+
+    distance = distance_transform(case, metric=metric, engine=engine)
+    if metric == "euclidean":
+        scidistance = scidistance_transform_edt(case)
+    else:
+        scidistance = scidistance_transform_cdt(case, metric=metric)
+
+    assert isinstance(distance, torch.Tensor)
+    assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
+
+
+@pytest.mark.parametrize("engine", ["pytorch", "scipy"])
+def test_distance_transform_3d_sampling(engine):
+    """Check that anisotropic sampling is respected for a 3D input."""
+    case = torch.randint(0, 2, (6, 7, 8))
+    case[0, 0, 0] = 0
+    case[0, 0, 1] = 1
+    sampling = [1.0, 2.0, 0.5]
+
+    distance = distance_transform(case, sampling=sampling, engine=engine)
+    scidistance = scidistance_transform_edt(case, sampling=sampling)
+
+    assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
+
+
+@pytest.mark.parametrize(
+    ("metric", "expected"),
+    [
+        ("chessboard", [[0.0, 3.0], [2.0, 3.0]]),
+        ("taxicab", [[0.0, 3.0], [2.0, 5.0]]),
+    ],
+)
+def test_distance_transform_anisotropic_chamfer_sampling(metric, expected):
+    """Check that anisotropic sampling is respected for chamfer metrics when the scipy engine is requested."""
+    case = torch.tensor([[0, 1], [1, 1]])
+    distance = distance_transform(case, sampling=[2.0, 3.0], metric=metric, engine="scipy")
+    assert torch.allclose(distance, torch.tensor(expected, dtype=distance.dtype))
+
+
 @pytest.mark.parametrize("dim", [2, 3])
 @pytest.mark.parametrize("spacing", [1, 2])
 def test_neighbour_table(dim, spacing):
