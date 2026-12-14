@@ -152,3 +152,33 @@ def test_hausdorff_distance_non_square_input():
     reference = monai_hausdorff_distance(preds, target)
 
     assert torch.allclose(result, reference.to(result))
+
+
+@pytest.mark.parametrize("distance_metric", ["euclidean", "chessboard", "taxicab"])
+@pytest.mark.parametrize("directed", [False, True])
+def test_hausdorff_distance_3d(distance_metric, directed):
+    """Check functional and modular HausdorffDistance on 3D volumes."""
+    gen = torch.Generator().manual_seed(0)
+    shape = (24, 20, 16)
+    grid = torch.stack(torch.meshgrid([torch.arange(s, dtype=torch.float32) for s in shape], indexing="ij"))
+    preds = torch.zeros(2, 3, *shape, dtype=torch.long)
+    target = torch.zeros_like(preds)
+    for b in range(2):
+        for c in range(1, 3):
+            for out in (preds, target):
+                center = 6.0 + 6.0 * torch.rand(3, generator=gen)
+                radius = 3.0 + 3.0 * torch.rand(3, generator=gen)
+                out[b, c] = (((grid - center[:, None, None, None]) / radius[:, None, None, None]) ** 2).sum(0) <= 1.0
+
+    spacing = [1.0, 2.0, 0.5] if distance_metric == "euclidean" else None
+    func_result = hausdorff_distance(
+        preds, target, num_classes=3, distance_metric=distance_metric, spacing=spacing, directed=directed
+    )
+    metric = HausdorffDistance(num_classes=3, distance_metric=distance_metric, spacing=spacing, directed=directed)
+    class_result = metric(preds, target)
+    reference = monai_hausdorff_distance(
+        preds, target, include_background=False, distance_metric=distance_metric, spacing=spacing, directed=directed
+    )
+
+    assert torch.allclose(func_result, reference.to(func_result))
+    assert torch.allclose(class_result, reference.mean().to(class_result))

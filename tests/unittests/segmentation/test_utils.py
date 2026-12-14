@@ -180,6 +180,60 @@ def test_distance_transform_non_square_input(metric):
     assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
 
 
+@pytest.mark.parametrize("metric", ["euclidean", "chessboard", "taxicab"])
+@pytest.mark.parametrize("engine", ["pytorch", "scipy"])
+def test_distance_transform_3d(metric, engine):
+    """Check that 3D binary inputs are supported across both engines."""
+    torch.manual_seed(0)
+    case = torch.randint(0, 2, (10, 8, 6))
+    distance = distance_transform(case, metric=metric, engine=engine)
+    assert isinstance(distance, torch.Tensor)
+    assert distance.dtype == torch.float32
+    assert distance.shape == case.shape
+
+    if metric == "euclidean":
+        scidistance = scidistance_transform_edt(case)
+    else:
+        scidistance = scidistance_transform_cdt(case, metric=metric)
+    assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
+
+    if metric == "euclidean":
+        spacing = [1.0, 2.0, 0.5]
+        distance_sp = distance_transform(case, sampling=spacing, metric=metric, engine=engine)
+        distance_sp_tensor = distance_transform(case, sampling=torch.tensor(spacing), metric=metric, engine=engine)
+        scidistance_sp = scidistance_transform_edt(case, sampling=spacing)
+        assert torch.allclose(distance_sp, torch.from_numpy(scidistance_sp).to(distance_sp.dtype))
+        assert torch.allclose(distance_sp_tensor, torch.from_numpy(scidistance_sp).to(distance_sp_tensor.dtype))
+
+
+@pytest.mark.parametrize("metric", ["euclidean", "chessboard", "taxicab"])
+def test_distance_transform_scipy_engine_and_errors(metric):
+    """Check that the scipy engine returns a tensor and validates non-unit sampling."""
+    res = distance_transform(torch.ones(5, 5), metric=metric, engine="scipy")
+    assert isinstance(res, torch.Tensor)
+    assert res.shape == (5, 5)
+    assert res.dtype == torch.float32
+
+    if metric != "euclidean":
+        with pytest.raises(ValueError, match="does not support non-unit `sampling`"):
+            distance_transform(torch.ones(5, 5), sampling=[1.0, 2.0], metric=metric, engine="scipy")
+
+    with pytest.raises(ValueError, match="Expected argument `sampling` to have length 2"):
+        distance_transform(torch.ones(5, 5), sampling=[1.0, 2.0, 3.0], metric=metric)
+
+    with pytest.raises(ValueError, match="Expected all elements of `sampling` to be positive"):
+        distance_transform(torch.ones(5, 5), sampling=[1.0, 0.0], metric=metric)
+
+
+def test_distance_transform_large_2d_memory_safe():
+    """Check large 2D inputs run without quadratic foreground-background allocation."""
+    yy, xx = torch.meshgrid(torch.arange(512), torch.arange(512), indexing="ij")
+    disk = ((yy - 256) ** 2 + (xx - 256) ** 2) <= 180**2
+    distance = distance_transform(disk, metric="euclidean", engine="pytorch")
+    scidistance = scidistance_transform_edt(disk)
+    assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype), atol=1e-4)
+
+
 @pytest.mark.parametrize("dim", [2, 3])
 @pytest.mark.parametrize("spacing", [1, 2])
 def test_neighbour_table(dim, spacing):
@@ -296,3 +350,32 @@ def test_edge_surface_distance(cases, distance_metric, symmetric, spacing, devic
         assert torch.allclose(res[1].cpu(), reference_res[1].to(res[1].dtype))
     else:
         assert torch.allclose(res.cpu(), reference_res[0].to(res.dtype))
+
+
+@pytest.mark.parametrize("distance_metric", ["euclidean", "chessboard", "taxicab"])
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_surface_and_edge_distance_3d(distance_metric, symmetric):
+    """Check surface_distance and edge_surface_distance on 3D binary volumes."""
+    torch.manual_seed(0)
+    preds = torch.randint(0, 2, (12, 10, 8), dtype=torch.bool)
+    target = torch.randint(0, 2, (12, 10, 8), dtype=torch.bool)
+    spacing = [1.0, 2.0, 0.5] if distance_metric == "euclidean" else None
+
+    res = edge_surface_distance(preds, target, spacing=spacing, distance_metric=distance_metric, symmetric=symmetric)
+    _, reference_res, _ = monai_get_edge_surface_distance(
+        preds,
+        target,
+        spacing=tuple(spacing) if spacing is not None else None,
+        distance_metric=distance_metric,
+        symmetric=symmetric,
+    )
+
+    if symmetric:
+        assert torch.allclose(res[0], reference_res[0].to(res[0].dtype))
+        assert torch.allclose(res[1], reference_res[1].to(res[1].dtype))
+    else:
+        assert torch.allclose(res, reference_res[0].to(res.dtype))
+
+    s_res = surface_distance(preds, target, distance_metric=distance_metric, spacing=spacing)
+    s_ref = monai_get_surface_distance(preds.numpy(), target.numpy(), distance_metric=distance_metric, spacing=spacing)
+    assert torch.allclose(s_res, torch.from_numpy(s_ref).to(s_res.dtype))
