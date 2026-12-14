@@ -152,3 +152,19 @@ def test_hausdorff_distance_non_square_input():
     reference = monai_hausdorff_distance(preds, target)
 
     assert torch.allclose(result, reference.to(result))
+
+
+@pytest.mark.parametrize("spacing", [None, [1.0, 2.0, 0.5]])
+@pytest.mark.parametrize("directed", [False, True])
+def test_hausdorff_distance_3d(spacing, directed):
+    """Check that functional Hausdorff distance supports 3D inputs with and without spacing."""
+    seed_all(42)
+    pred_labels = torch.randint(0, NUM_CLASSES, (1, 8, 9, 10))
+    target_labels = torch.randint(0, NUM_CLASSES, (1, 8, 9, 10))
+    preds = torch.nn.functional.one_hot(pred_labels, NUM_CLASSES).movedim(-1, 1)
+    target = torch.nn.functional.one_hot(target_labels, NUM_CLASSES).movedim(-1, 1)
+
+    result = hausdorff_distance(preds, target, num_classes=NUM_CLASSES, spacing=spacing, directed=directed)
+    reference = monai_hausdorff_distance(preds, target, spacing=spacing, directed=directed)
+
+    assert torch.allclose(result, reference.to(result))
