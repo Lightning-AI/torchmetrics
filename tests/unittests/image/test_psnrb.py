@@ -68,7 +68,7 @@ def _reference_psnrb(preds, target, data_range):
     imdff = np.double(target) - np.double(preds)
 
     mse = np.mean(np.square(imdff.flatten()))
-    bef = sum([_compute_bef(p.squeeze()) for p in preds])
+    bef = np.mean([_compute_bef(p.squeeze()) for p in preds])
     mse_b = mse + bef
 
     # Use the provided data_range for calculation
@@ -135,7 +135,7 @@ class TestPSNR(MetricTester):
 
 def test_error_on_color_images():
     """Test that appropriate error is raised when color images are passed to PSNRB metric."""
-    with pytest.raises(ValueError, match="`psnrb` metric expects grayscale images.*"):
+    with pytest.raises(ValueError, match=r"`psnrb` metric expects grayscale images.*"):
         peak_signal_noise_ratio_with_blocked_effect(torch.rand(1, 3, 16, 16), torch.rand(1, 3, 16, 16), data_range=1.0)
 
 
@@ -144,3 +144,21 @@ def test_error_on_invalid_block_size(block_size):
     """Test that non-positive or non-integer block_size raises ValueError."""
     with pytest.raises(ValueError, match="block_size"):
         PeakSignalNoiseRatioWithBlockedEffect(data_range=1.0, block_size=block_size)
+
+
+def test_psnrb_invariant_to_batch_size_and_updates():
+    """Verify PSNRB score is invariant to replicating batches or splitting updates."""
+    target = torch.linspace(0, 1, 32).repeat(1, 1, 32, 1)
+    preds = target.reshape(1, 1, 32, 4, 8).mean(-1, keepdim=True).expand(1, 1, 32, 4, 8).reshape(1, 1, 32, 32)
+    single_score = peak_signal_noise_ratio_with_blocked_effect(preds, target, data_range=1.0)
+
+    metric = PeakSignalNoiseRatioWithBlockedEffect(data_range=1.0)
+    for n in (1, 2, 8):
+        score = peak_signal_noise_ratio_with_blocked_effect(
+            preds.repeat(n, 1, 1, 1), target.repeat(n, 1, 1, 1), data_range=1.0
+        )
+        assert torch.allclose(score, single_score)
+
+    metric.update(preds.repeat(3, 1, 1, 1), target.repeat(3, 1, 1, 1))
+    metric.update(preds.repeat(5, 1, 1, 1), target.repeat(5, 1, 1, 1))
+    assert torch.allclose(metric.compute(), single_score)

@@ -69,6 +69,7 @@ class PeakSignalNoiseRatioWithBlockedEffect(Metric):
 
     sum_squared_error: Tensor
     total: Tensor
+    num_images: Tensor
     bef: Tensor
     data_range: Tensor
 
@@ -85,6 +86,7 @@ class PeakSignalNoiseRatioWithBlockedEffect(Metric):
 
         self.add_state("sum_squared_error", default=tensor(0.0), dist_reduce_fx="sum")
         self.add_state("total", default=tensor(0), dist_reduce_fx="sum")
+        self.add_state("num_images", default=tensor(0), dist_reduce_fx="sum")
         self.add_state("bef", default=tensor(0.0), dist_reduce_fx="sum")
 
         if isinstance(data_range, tuple):
@@ -104,10 +106,11 @@ class PeakSignalNoiseRatioWithBlockedEffect(Metric):
         self.sum_squared_error += sum_squared_error
         self.bef += bef
         self.total += num_obs
+        self.num_images += preds.shape[0]
 
     def compute(self) -> Tensor:
         """Compute peak signal-to-noise ratio over state."""
-        return _psnrb_compute(self.sum_squared_error, self.bef, self.total, self.data_range)
+        return _psnrb_compute(self.sum_squared_error, self.bef, self.total, self.data_range, num_images=self.num_images)
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None
