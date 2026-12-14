@@ -87,8 +87,8 @@ def _reference_search_recall(
 
     Id matching follows ``faiss.contrib.evaluation.knn_intersection_measure``. The score-based recall follows
     ``get_recall_values`` from ``ann_benchmarks/plotting/metrics.py`` (https://github.com/erikbern/ann-benchmarks),
-    whose ``epsilon_threshold`` is ``d_k * (1 + epsilon)`` and ``knn_threshold`` is ``d_k + 1e-3``. Similarities are
-    negated into distances.
+    whose ``epsilon_threshold`` is ``d_k * (1 + epsilon)`` and ``knn_threshold`` is ``d_k + 1e-3``. For similarities
+    the threshold is ``s_k - epsilon * |s_k| - tolerance``, so it relaxes for negative similarities as well.
 
     """
     similarity = score_type == "similarity"
@@ -102,16 +102,22 @@ def _reference_search_recall(
         ninter = sum(np.intersect1d(run_ids[i], dataset_ids[i]).size for i in range(len(run_ids)))
         return np.asarray(ninter / dataset_ids.size)
 
-    run_distances = np.sort(-preds_scores if similarity else preds_scores, axis=-1)
-    dataset_distances = np.sort(-target_scores if similarity else target_scores, axis=-1)
-    recalls = np.zeros(len(run_distances))
-    for i in range(len(run_distances)):
-        t = dataset_distances[i][k - 1] * ((1 - epsilon) if similarity else (1 + epsilon)) + tolerance
-        actual = 0
-        for d in run_distances[i][:k]:
-            if d <= t:
-                actual += 1
-        recalls[i] = actual
+    if similarity:
+        # the same rule on similarities: s >= s_k - epsilon * |s_k| - tolerance, which also relaxes for s_k < 0
+        run_scores = -np.sort(-preds_scores, axis=-1)
+        dataset_scores = -np.sort(-target_scores, axis=-1)
+    else:
+        run_scores = np.sort(preds_scores, axis=-1)
+        dataset_scores = np.sort(target_scores, axis=-1)
+    recalls = np.zeros(len(run_scores))
+    for i in range(len(run_scores)):
+        kth = dataset_scores[i][k - 1]
+        if similarity:
+            t = kth - epsilon * abs(kth) - tolerance
+            recalls[i] = sum(1 for s in run_scores[i][:k] if s >= t)
+        else:
+            t = kth * (1 + epsilon) + tolerance
+            recalls[i] = sum(1 for d in run_scores[i][:k] if d <= t)
     return np.asarray(np.mean(recalls) / float(k))
 
 
@@ -209,6 +215,34 @@ def test_search_recall_hand_computed():
     assert search_recall(
         torch.tensor([[5, 0, 1]]), target, k=2, preds_scores=torch.tensor([[9.0, 1.0, 2.0]]), target_scores=target_dist
     ) == pytest.approx(1)
+    # similarities: the epsilon threshold relaxes by epsilon * |s_k|, also when s_k is negative (e.g. cosine)
+    sims = torch.tensor([[-0.2, -0.5]])
+    ids = torch.tensor([[0, 1]])
+    kwargs = {"k": 2, "preds_scores": sims, "target_scores": sims, "score_type": "similarity"}
+    assert search_recall(ids, ids, epsilon=0.05, **kwargs) == pytest.approx(1)
+    # -0.52 is within 5% of |s_k| = 0.5 below s_k = -0.5, -0.53 is not
+    for found, expected in [(-0.52, 1.0), (-0.53, 0.5)]:
+        assert search_recall(
+            torch.tensor([[0, 9]]),
+            ids,
+            k=2,
+            preds_scores=torch.tensor([[-0.2, found]]),
+            target_scores=sims,
+            epsilon=0.05,
+            score_type="similarity",
+        ) == pytest.approx(expected)
+    # positive similarities are unchanged: s >= (1 - epsilon) * s_k
+    pos = torch.tensor([[0.9, 0.5]])
+    for found, expected in [(0.48, 1.0), (0.47, 0.5)]:
+        assert search_recall(
+            torch.tensor([[0, 9]]),
+            ids,
+            k=2,
+            preds_scores=torch.tensor([[0.9, found]]),
+            target_scores=pos,
+            epsilon=0.05,
+            score_type="similarity",
+        ) == pytest.approx(expected)
     # a 1D input is a single query
     assert search_recall(torch.tensor([0, 2, 7]), torch.tensor([0, 1, 2]), k=3) == pytest.approx(2 / 3)
 

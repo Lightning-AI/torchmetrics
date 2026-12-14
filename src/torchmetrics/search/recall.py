@@ -39,9 +39,10 @@ class SearchRecall(Metric):
         \text{Recall@k} = \frac{|\text{ANN}_k \cap \text{kNN}_k|}{k}
 
     If ``epsilon`` is given, the comparison uses the scores instead of the ids, as in `ANN-Benchmarks`_: a returned
-    item is correct if its distance is at most :math:`(1 + \epsilon)\, d_k + \text{tolerance}`, where :math:`d_k`
-    is the distance of the ``k``-th exact neighbour. For similarities the condition is
-    :math:`s \geq (1 - \epsilon)\, s_k - \text{tolerance}`. This credits items that tie with the ``k``-th
+    item is correct if its distance is at most :math:`d_k + \epsilon\, |d_k| + \text{tolerance}`, where :math:`d_k`
+    is the distance of the ``k``-th exact neighbour (:math:`(1 + \epsilon)\, d_k` for non-negative distances). For
+    similarities the condition is :math:`s \geq s_k - \epsilon\, |s_k| - \text{tolerance}`, which relaxes the
+    threshold for negative similarities, such as cosine similarities, too. This credits items that tie with the ``k``-th
     neighbour, or nearly do. ``epsilon=0.01`` gives the ``epsilon`` recall of `ANN-Benchmarks`_, and
     ``epsilon=0, tolerance=1e-3`` its ``knn`` recall, which allows for rounding errors in the distances.
 
