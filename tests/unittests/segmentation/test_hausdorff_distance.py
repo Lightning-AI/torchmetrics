@@ -152,3 +152,17 @@ def test_hausdorff_distance_non_square_input():
     reference = monai_hausdorff_distance(preds, target)
 
     assert torch.allclose(result, reference.to(result))
+
+
+@pytest.mark.parametrize("spacing", [None, [1.0, 2.0, 0.5]])
+@pytest.mark.parametrize("directed", [True, False])
+def test_hausdorff_distance_3d_input(spacing, directed):
+    """Check that functional Hausdorff distance works for 3D volumes."""
+    preds = torch.randint(0, 2, (2, NUM_CLASSES, 8, 9, 10))
+    target = torch.randint(0, 2, (2, NUM_CLASSES, 8, 9, 10))
+
+    result = hausdorff_distance(preds, target, num_classes=NUM_CLASSES, spacing=spacing, directed=directed)
+    reference = monai_hausdorff_distance(preds, target, spacing=spacing, directed=directed)
+
+    assert result.shape == reference.shape
+    assert torch.allclose(result, reference.to(result), atol=1e-5)

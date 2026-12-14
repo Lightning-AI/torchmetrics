@@ -180,6 +180,49 @@ def test_distance_transform_non_square_input(metric):
     assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
 
 
+@pytest.mark.parametrize("shape", [(9, 7), (6, 7, 5)])
+@pytest.mark.parametrize("metric", ["euclidean", "chessboard", "taxicab"])
+@pytest.mark.parametrize("engine", ["pytorch", "scipy"])
+def test_distance_transform_nd_and_engines(shape, metric, engine):
+    """Check that 2D and 3D inputs work for both engines and match scipy."""
+    case = torch.randint(0, 2, shape)
+    case.view(-1)[0] = 0  # make sure there is at least one background pixel
+
+    distance = distance_transform(case, metric=metric, engine=engine)
+    if metric == "euclidean":
+        scidistance = scidistance_transform_edt(case)
+    else:
+        scidistance = scidistance_transform_cdt(case, metric=metric)
+
+    assert isinstance(distance, torch.Tensor)
+    assert distance.shape == case.shape
+    assert torch.allclose(distance, torch.from_numpy(scidistance).to(distance.dtype))
+
+
+@pytest.mark.parametrize("shape", [(9, 7), (6, 7, 5)])
+def test_distance_transform_sampling(shape):
+    """Check that the euclidean distance transform with sampling matches scipy for both engines."""
+    case = torch.randint(0, 2, shape)
+    case.view(-1)[0] = 0
+    sampling = [1.0, 2.0, 0.5][: len(shape)]
+
+    scidistance = torch.from_numpy(scidistance_transform_edt(case, sampling=sampling)).float()
+    for engine in ["pytorch", "scipy"]:
+        distance = distance_transform(case, sampling=sampling, metric="euclidean", engine=engine)
+        assert torch.allclose(distance, scidistance)
+
+
+def test_distance_transform_chunked(monkeypatch):
+    """Check that the chunked pytorch engine gives the same result as when everything is computed at once."""
+    import torchmetrics.functional.segmentation.utils as seg_utils
+
+    case = torch.randint(0, 2, (8, 9, 10))
+    case.view(-1)[0] = 0
+    expected = distance_transform(case)
+    monkeypatch.setattr(seg_utils, "_DISTANCE_TRANSFORM_CHUNK_ELEMENTS", 7)
+    assert torch.allclose(distance_transform(case), expected)
+
+
 @pytest.mark.parametrize("dim", [2, 3])
 @pytest.mark.parametrize("spacing", [1, 2])
 def test_neighbour_table(dim, spacing):
