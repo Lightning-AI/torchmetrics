@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed `HausdorffDistance` raising for 3D inputs, and running out of memory on larger 2D inputs, by computing `distance_transform` exactly one axis at a time for inputs of any rank ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
+
+- Fixed `distance_transform` with `engine="scipy"` raising a `TypeError` for the chessboard and taxicab metrics and returning a numpy array ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
+
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
 - Fixed `Metric` syncing deadlocking for `dist_reduce_fx=None` list states when ranks hold a different number of entries, which now raises an error instead ([#3503](https://github.com/Lightning-AI/torchmetrics/pull/3503))

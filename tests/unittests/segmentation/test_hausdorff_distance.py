@@ -11,6 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import math
 from functools import partial
 from typing import Any
 
@@ -48,6 +49,23 @@ _inputs4 = _Input(
 _inputs5 = _Input(
     preds=(torch.rand((NUM_BATCHES, BATCH_SIZE, NUM_CLASSES, 16, 16)) * 12 - 6),
     target=torch.randint(0, NUM_CLASSES, (NUM_BATCHES, BATCH_SIZE, 16, 16)),
+)
+
+
+def _random_3d_masks(*shape: int) -> torch.Tensor:
+    """Random blob-like binary 3D masks, so that the distances are not all one or two voxels."""
+    noise = torch.rand(math.prod(shape[:-3]), 1, *shape[-3:])
+    smooth = torch.nn.functional.avg_pool3d(noise, kernel_size=5, stride=1, padding=2, count_include_pad=False)
+    return (smooth > 0.5).long().reshape(shape)
+
+
+_inputs_3d = _Input(
+    preds=_random_3d_masks(NUM_BATCHES, BATCH_SIZE, NUM_CLASSES, 14, 12, 10),
+    target=_random_3d_masks(NUM_BATCHES, BATCH_SIZE, NUM_CLASSES, 14, 12, 10),
+)
+_inputs_3d_index = _Input(
+    preds=torch.randint(0, NUM_CLASSES, (NUM_BATCHES, BATCH_SIZE, 14, 12, 10)),
+    target=torch.randint(0, NUM_CLASSES, (NUM_BATCHES, BATCH_SIZE, 14, 12, 10)),
 )
 
 
@@ -113,6 +131,70 @@ class TestHausdorffDistance(MetricTester):
 
     def test_hausdorff_distance_functional(self, inputs, input_format, distance_metric, directed, spacing):
         """Test functional implementation of metric."""
+        if spacing is not None and distance_metric != "euclidean":
+            pytest.skip("Spacing is only supported for Euclidean distance metric.")
+        preds, target = inputs
+        self.run_functional_metric_test(
+            preds=preds,
+            target=target,
+            metric_functional=hausdorff_distance,
+            reference_metric=partial(
+                reference_metric,
+                input_format=input_format,
+                distance_metric=distance_metric,
+                directed=directed,
+                spacing=spacing,
+                reduce=False,
+            ),
+            metric_args={
+                "num_classes": NUM_CLASSES,
+                "distance_metric": distance_metric,
+                "directed": directed,
+                "spacing": spacing,
+                "input_format": input_format,
+            },
+        )
+
+
+@pytest.mark.parametrize(("inputs", "input_format"), [(_inputs_3d, "one-hot"), (_inputs_3d_index, "index")])
+@pytest.mark.parametrize("distance_metric", ["euclidean", "chessboard", "taxicab"])
+@pytest.mark.parametrize("directed", [True, False])
+@pytest.mark.parametrize("spacing", [None, [1.0, 2.0, 0.5]])
+class TestHausdorffDistance3D(MetricTester):
+    """Test `HausdorffDistance` on 3D volumes."""
+
+    atol = 1e-5
+
+    @pytest.mark.parametrize("ddp", [pytest.param(True, marks=pytest.mark.DDP), False])
+    def test_hausdorff_distance_3d_class(self, inputs, input_format, distance_metric, directed, spacing, ddp):
+        """Test class implementation of metric on 3D volumes."""
+        if spacing is not None and distance_metric != "euclidean":
+            pytest.skip("Spacing is only supported for Euclidean distance metric.")
+        preds, target = inputs
+        self.run_class_metric_test(
+            ddp=ddp,
+            preds=preds,
+            target=target,
+            metric_class=HausdorffDistance,
+            reference_metric=partial(
+                reference_metric,
+                input_format=input_format,
+                distance_metric=distance_metric,
+                directed=directed,
+                spacing=spacing,
+                reduce=True,
+            ),
+            metric_args={
+                "num_classes": NUM_CLASSES,
+                "distance_metric": distance_metric,
+                "directed": directed,
+                "spacing": spacing,
+                "input_format": input_format,
+            },
+        )
+
+    def test_hausdorff_distance_3d_functional(self, inputs, input_format, distance_metric, directed, spacing):
+        """Test functional implementation of metric on 3D volumes."""
         if spacing is not None and distance_metric != "euclidean":
             pytest.skip("Spacing is only supported for Euclidean distance metric.")
         preds, target = inputs
