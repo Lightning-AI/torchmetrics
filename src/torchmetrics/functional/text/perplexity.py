@@ -92,7 +92,7 @@ def _perplexity_update(preds: Tensor, target: Tensor, ignore_index: Optional[int
         mask = torch.ones_like(target, dtype=torch.bool)
 
     log_probs = log_probs[torch.arange(target.numel()), target][mask]
-    total_log_probs = -log_probs.sum()
+    total_log_probs = -log_probs.sum(dtype=torch.promote_types(log_probs.dtype, torch.float32))
     count = mask.sum()
 
     return total_log_probs, count
