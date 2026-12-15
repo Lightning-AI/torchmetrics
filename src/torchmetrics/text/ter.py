@@ -38,10 +38,9 @@ class TranslationEditRate(Metric):
     - ``preds`` (:class:`~Sequence`): An iterable of hypothesis corpus
     - ``target`` (:class:`~Sequence`): An iterable of iterables of reference corpus
 
-    As output of ``forward`` and ``compute`` the metric returns the following output:
-
-    - ``ter`` (:class:`~torch.Tensor`): if ``return_sentence_level_score=True`` return a corpus-level translation
-      edit rate with a list of sentence-level translation_edit_rate, else return a corpus-level translation edit rate
+    By default, ``forward`` and ``compute`` return the corpus-level translation edit rate as a scalar tensor.
+    With ``return_sentence_level_score=True``, they return a tuple ``(score, sentence_scores)``. The first
+    tensor is the same aggregate score, and the second contains one score per prediction.
 
     Args:
         normalize: An indication whether a general tokenization to be applied.
@@ -58,6 +57,10 @@ class TranslationEditRate(Metric):
         >>> ter = TranslationEditRate()
         >>> ter(preds, target)
         tensor(0.1538)
+        >>> ter = TranslationEditRate(return_sentence_level_score=True)
+        >>> score, sentence_scores = ter(preds + ["a red bus"], target + [["a blue car"]])
+        >>> sentence_scores
+        tensor([0.1538, 0.6667])
 
     """
 

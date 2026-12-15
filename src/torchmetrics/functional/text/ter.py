@@ -553,15 +553,21 @@ def translation_edit_rate(
         asian_support: An indication whether asian characters to be processed.
         return_sentence_level_score: An indication whether a sentence-level TER to be returned.
 
-    Return:
-        A corpus-level translation edit rate (TER).
-        (Optionally) A list of sentence-level translation_edit_rate (TER) if `return_sentence_level_score=True`.
+    Returns:
+        The corpus-level translation edit rate as a scalar tensor. With ``return_sentence_level_score=True``,
+        returns a tuple ``(score, sentence_scores)`` where ``sentence_scores`` is a list of tensors with one
+        score per prediction.
 
     Example:
         >>> preds = ['the cat is on the mat']
         >>> target = [['there is a cat on the mat', 'a cat is on the mat']]
         >>> translation_edit_rate(preds, target)
         tensor(0.1538)
+        >>> preds += ["a red bus"]
+        >>> target += [["a blue car"]]
+        >>> score, sentence_scores = translation_edit_rate(preds, target, return_sentence_level_score=True)
+        >>> sentence_scores
+        [tensor([0.1538]), tensor([0.6667])]
 
     References:
         [1] A Study of Translation Edit Rate with Targeted Human Annotation

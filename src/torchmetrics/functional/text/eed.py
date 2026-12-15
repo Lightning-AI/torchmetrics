@@ -386,8 +386,10 @@ def extended_edit_distance(
         deletion: penalty for deletion of character
         insertion: penalty for insertion or substitution of character
 
-    Return:
-        Extended edit distance score as a tensor
+    Returns:
+        The mean extended edit distance as a scalar tensor. With ``return_sentence_level_score=True``,
+        returns a tuple ``(score, sentence_scores)`` where ``sentence_scores`` is a tensor with one
+        score per prediction.
 
     Example:
         >>> from torchmetrics.functional.text import extended_edit_distance
