@@ -213,8 +213,8 @@ def _flexible_bincount(x: Tensor) -> Tensor:
         Number of occurrences for each unique element in x
 
     """
-    unique_x, inverse_indices = torch.unique(x, return_inverse=True)
-    return _bincount(inverse_indices, minlength=len(unique_x))
+    _, counts = torch.unique(x, return_counts=True)
+    return counts
 
 
 def allclose(tensor1: Tensor, tensor2: Tensor) -> bool:

@@ -23,6 +23,7 @@ from torchmetrics.utilities.data import (
     _bincount,
     _flatten,
     _flatten_dict,
+    _flexible_bincount,
     select_topk,
     to_categorical,
     to_onehot,
@@ -116,6 +117,21 @@ def test_flatten_dict():
     out_dict, out_dup = _flatten_dict(inp)
     assert out_dict == {"b": 1, "c": 2, "d": 3}
     assert out_dup is False
+
+
+def test_flexible_bincount_deterministic_memory(use_deterministic_algorithms):
+    """Counting retrieval groups should not allocate a samples-by-queries matrix."""
+    query_ids = torch.arange(256) * 100003
+    indexes = torch.cat((query_ids.flip(0), query_ids[::2]))
+    expected = torch.ones_like(query_ids)
+    expected[::2] += 1
+
+    with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU], profile_memory=True) as prof:
+        counts = _flexible_bincount(indexes)
+
+    torch.testing.assert_close(counts, expected)
+    # Even a boolean matrix of this shape would need one byte per entry.
+    assert max(event.cpu_memory_usage for event in prof.events()) < indexes.numel() * query_ids.numel()
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires gpu")
