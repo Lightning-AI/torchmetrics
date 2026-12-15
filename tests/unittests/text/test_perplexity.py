@@ -113,3 +113,20 @@ def test_perplexity_no_underflow_for_unlikely_target(dtype, logit):
     metric = Perplexity()
     metric.update(preds, target)
     assert torch.allclose(metric.compute().double(), expected, rtol=1e-2)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_perplexity_low_precision_many_tokens_no_overflow(dtype):
+    """Test that summing many tokens in low precision does not overflow to inf."""
+    preds = torch.zeros(1, 100_000, 2, dtype=dtype)
+    target = torch.zeros(1, 100_000, dtype=torch.long)
+
+    result = perplexity(preds, target)
+    assert torch.isfinite(result)
+    assert torch.allclose(result, torch.tensor(2.0, dtype=result.dtype), rtol=1e-2)
+
+    metric = Perplexity()
+    metric.update(preds, target)
+    metric_result = metric.compute()
+    assert torch.isfinite(metric_result)
+    assert torch.allclose(metric_result, torch.tensor(2.0, dtype=metric_result.dtype), rtol=1e-2)
