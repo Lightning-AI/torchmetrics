@@ -553,9 +553,10 @@ def chrf_score(
         whitespace: An indication whether to keep whitespaces during character n-gram extraction.
         return_sentence_level_score: An indication whether a sentence-level chrF/chrF++ score to be returned.
 
-    Return:
-        A corpus-level chrF/chrF++ score.
-        (Optionally) A list of sentence-level chrF/chrF++ scores if `return_sentence_level_score=True`.
+    Returns:
+        The corpus-level chrF/chrF++ score as a scalar tensor. With ``return_sentence_level_score=True``,
+        returns a tuple ``(score, sentence_scores)`` where ``sentence_scores`` is a tensor with one
+        score per prediction.
 
     Raises:
         ValueError:

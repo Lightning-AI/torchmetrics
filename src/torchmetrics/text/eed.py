@@ -36,9 +36,9 @@ class ExtendedEditDistance(Metric):
     - ``preds`` (:class:`~Sequence`): An iterable of hypothesis corpus
     - ``target`` (:class:`~Sequence`): An iterable of iterables of reference corpus
 
-    As output of ``forward`` and ``compute`` the metric returns the following output:
-
-    - ``eed`` (:class:`~torch.Tensor`): A tensor with the extended edit distance score
+    By default, ``forward`` and ``compute`` return the mean extended edit distance as a scalar tensor.
+    With ``return_sentence_level_score=True``, they return a tuple ``(score, sentence_scores)``. The first
+    tensor is the same aggregate score, and the second contains one score per prediction.
 
     Args:
         language: Language used in sentences. Only supports English (en) and Japanese (ja) for now.
@@ -56,6 +56,10 @@ class ExtendedEditDistance(Metric):
         >>> eed = ExtendedEditDistance()
         >>> eed(preds=preds, target=target)
         tensor(0.3078)
+        >>> eed = ExtendedEditDistance(return_sentence_level_score=True)
+        >>> score, sentence_scores = eed(preds, target)
+        >>> sentence_scores
+        tensor([0.3835, 0.2321])
 
     """
 

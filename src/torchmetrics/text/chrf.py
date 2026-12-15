@@ -62,10 +62,9 @@ class CHRFScore(Metric):
     - ``preds`` (:class:`~Sequence`): An iterable of hypothesis corpus
     - ``target`` (:class:`~Sequence`): An iterable of iterables of reference corpus
 
-    As output of ``forward`` and ``compute`` the metric returns the following output:
-
-    - ``chrf`` (:class:`~torch.Tensor`): If `return_sentence_level_score=True` return a list of sentence-level
-      chrF/chrF++ scores, else return a corpus-level chrF/chrF++ score
+    By default, ``forward`` and ``compute`` return the corpus-level chrF/chrF++ score as a scalar tensor.
+    With ``return_sentence_level_score=True``, they return a tuple ``(score, sentence_scores)``. The first
+    tensor is the same aggregate score, and the second contains one score per prediction.
 
     Args:
         n_char_order: A character n-gram order. If ``n_char_order=6``, the metrics refers to the official chrF/chrF++.
@@ -92,6 +91,10 @@ class CHRFScore(Metric):
         >>> chrf = CHRFScore()
         >>> chrf(preds, target)
         tensor(0.8640)
+        >>> chrf = CHRFScore(return_sentence_level_score=True)
+        >>> score, sentence_scores = chrf(preds + ["a red bus"], target + [["a blue car"]])
+        >>> score, sentence_scores
+        (tensor(0.6505), tensor([0.8640, 0.1402]))
 
     """
 
