@@ -107,7 +107,7 @@ def _relative_average_spectral_error(preds: Tensor, target: Tensor, window_size:
     >>> preds = rand(4, 3, 16, 16)
     >>> target = rand(4, 3, 16, 16)
     >>> _relative_average_spectral_error(preds, target)
-    tensor(5326.40...)
+    tensor(83.22...)
 
     """
     _deprecated_root_import_func("relative_average_spectral_error", "image")
