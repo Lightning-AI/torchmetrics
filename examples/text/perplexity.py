@@ -40,7 +40,9 @@ score = perplexity(preds=logits, target=sample_input_ids)
 print(f"Perplexity, unshifted: {score.item()}")
 
 # %%
-# This perplexity score is suspiciously high. The cause of this is that the model labels need to be shifted to the right by one position. We can fix this by removing the first token from the logits and the last token from the target
+# GPT-2 uses the logits at each position to predict the next token.
+# To align the predictions with their targets, drop the last position from the logits
+# and the first token from the target.
 
 score = perplexity(preds=logits[:, :-1], target=sample_input_ids[:, 1:])
 print(f"Perplexity, shifted: {score.item()}")
