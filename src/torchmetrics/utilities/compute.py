@@ -189,8 +189,15 @@ def interp(x: Tensor, xp: Tensor, fp: Tensor) -> Tensor:
         tensor([0.5000, 1.5000, 2.5000])
 
     """
-    m = _safe_divide(fp[1:] - fp[:-1], xp[1:] - xp[:-1])
-    b = fp[:-1] - (m * xp[:-1])
+    widths = xp[1:] - xp[:-1]
+    zero_width = widths == 0
+    m = _safe_divide(fp[1:] - fp[:-1], widths)
+    # A zero-width segment is a vertical jump (duplicate x values, e.g. a degenerate
+    # ROC operating point). Its true slope is undefined, and `_safe_divide` maps it to
+    # 0, which would otherwise pull any x landing on it down to the segment's lower
+    # endpoint. Use the segment's upper endpoint there instead, so an x that exactly
+    # matches the duplicated value resolves to the value it jumps to.
+    b = torch.where(zero_width, fp[1:], fp[:-1] - (m * xp[:-1]))
 
     indices = torch.sum(torch.ge(x[:, None], xp[None, :]), 1) - 1
     indices = torch.clamp(indices, 0, len(m) - 1)
