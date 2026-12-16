@@ -45,6 +45,14 @@ def _binary_logauc_compute(
         )
         return torch.tensor(0.0, device=fpr.device)
 
+    if fpr.sum() == 0 or tpr.sum() == 0:
+        rank_zero_warn(
+            "No positive or negative samples in targets, or all FPR/TPR values are zero."
+            " Cannot compute log AUC, returning 0 score.",
+            UserWarning,
+        )
+        return torch.tensor(0.0, device=fpr.device)
+
     tpr = torch.cat([tpr, interp(fpr_range, fpr, tpr)]).sort().values
     fpr = torch.cat([fpr, fpr_range]).sort().values
 
