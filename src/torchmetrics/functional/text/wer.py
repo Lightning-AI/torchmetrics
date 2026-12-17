@@ -41,7 +41,7 @@ def _wer_update(
         target = [target]
     errors = tensor(0, dtype=torch.float)
     total = tensor(0, dtype=torch.float)
-    for pred, tgt in zip(preds, target):
+    for pred, tgt in zip(preds, target, strict=True):
         pred_tokens = pred.split()
         tgt_tokens = tgt.split()
         errors += _edit_distance(pred_tokens, tgt_tokens)
@@ -74,6 +74,10 @@ def word_error_rate(preds: Union[str, list[str]], target: Union[str, list[str]])
     Args:
         preds: Transcription(s) to score as a string or list of strings
         target: Reference(s) for each speech input as a string or list of strings
+
+    Raises:
+        ValueError:
+            If the number of transcriptions differs from the number of references.
 
     Returns:
         Word error rate score
