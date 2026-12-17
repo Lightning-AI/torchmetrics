@@ -84,19 +84,38 @@ class TestExtendedEditDistance(TextTester):
 
 
 # test blank edge cases
-def test_eed_empty_functional():
+@pytest.mark.parametrize("ref", [[], [[]]])
+def test_eed_empty_functional(ref):
     """Test that eed returns 0 when no input is provided."""
     hyp = []
-    ref = [[]]
     assert extended_edit_distance(hyp, ref) == tensor(0.0)
 
 
-def test_eed_empty_class():
+@pytest.mark.parametrize("ref", [[], [[]]])
+def test_eed_empty_class(ref):
     """Test that eed returns 0 when no input is provided."""
     eed_metric = ExtendedEditDistance()
     hyp = []
-    ref = [[]]
     assert eed_metric(hyp, ref) == tensor(0.0)
+
+
+def test_eed_empty_sentence_scores():
+    """An empty batch has no sentence scores to stack."""
+    metric = ExtendedEditDistance(return_sentence_level_score=True)
+    metric.update([], [])
+    for average, scores in (extended_edit_distance([], [], return_sentence_level_score=True), metric.compute()):
+        assert average == tensor(0.0)
+        assert scores.shape == (0,)
+
+
+@pytest.mark.parametrize(("preds", "refs"), [(["a", "b"], [["b"], []]), (["b", "a"], [[], ["b"]])])
+def test_eed_missing_references(preds, refs):
+    """Skip only the unscorable sentence, regardless of its position."""
+    expected = extended_edit_distance(["a"], [["b"]])
+    average, scores = extended_edit_distance(preds, refs, return_sentence_level_score=True)
+    assert average == expected
+    assert scores.shape == (1,)
+    assert scores[0] == expected
 
 
 def test_eed_empty_with_non_empty_hyp_functional():

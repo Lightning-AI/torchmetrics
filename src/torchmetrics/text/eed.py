@@ -14,7 +14,7 @@
 from collections.abc import Sequence
 from typing import Any, List, Optional, Union
 
-from torch import Tensor, stack
+from torch import Tensor
 from typing_extensions import Literal
 
 from torchmetrics.functional.text.eed import _eed_compute, _eed_update
@@ -30,6 +30,7 @@ class ExtendedEditDistance(Metric):
     """Compute extended edit distance score (`ExtendedEditDistance`_) for strings or list of strings.
 
     The metric utilises the Levenshtein distance and extends it by adding a jump operation.
+    Sentences without references are skipped. If none can be scored, the average is zero.
 
     As input to ``forward`` and ``update`` the metric accepts the following input:
 
@@ -115,11 +116,7 @@ class ExtendedEditDistance(Metric):
 
     def compute(self) -> Union[Tensor, tuple[Tensor, Tensor]]:
         """Calculate extended edit distance score."""
-        average = _eed_compute(self.sentence_eed)
-
-        if self.return_sentence_level_score:
-            return average, stack(self.sentence_eed)
-        return average
+        return _eed_compute(self.sentence_eed, self.return_sentence_level_score)
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None

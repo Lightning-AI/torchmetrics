@@ -92,10 +92,11 @@ from collections.abc import Sequence
 from math import inf
 from typing import List, Optional, Union
 
-from torch import Tensor, stack, tensor
+from torch import Tensor, tensor
 from typing_extensions import Literal
 
 from torchmetrics.functional.text.helper import _validate_inputs
+from torchmetrics.utilities.data import dim_zero_cat
 
 
 def _distance_between_words(preds_word: str, target_word: str) -> int:
@@ -234,20 +235,24 @@ def _preprocess_ja(sentence: str) -> str:
     return unicodedata.normalize("NFKC", sentence)
 
 
-def _eed_compute(sentence_level_scores: List[Tensor]) -> Tensor:
+def _eed_compute(
+    sentence_level_scores: Union[List[Tensor], Tensor], return_sentence_level_score: bool = False
+) -> Union[Tensor, tuple[Tensor, Tensor]]:
     """Reduction for extended edit distance.
 
     Args:
-        sentence_level_scores: list of sentence-level scores as floats
+        sentence_level_scores: Individual scores as a list or a synchronized tensor.
+        return_sentence_level_score: Whether to include the individual scores.
 
     Return:
-        average of scores as a tensor
+        Average score and optionally the individual scores.
 
     """
     if len(sentence_level_scores) == 0:
-        return tensor(0.0)
+        return (tensor(0.0), tensor([])) if return_sentence_level_score else tensor(0.0)
 
-    return sum(sentence_level_scores) / tensor(len(sentence_level_scores))
+    average = sum(sentence_level_scores) / tensor(len(sentence_level_scores))
+    return (average, dim_zero_cat(sentence_level_scores)) if return_sentence_level_score else average
 
 
 def _preprocess_sentences(
@@ -351,11 +356,9 @@ def _eed_update(
     if sentence_eed is None:
         sentence_eed = []
 
-    # return tensor(0.0) if target or preds is empty
-    if 0 in (len(preds), len(target[0])):
-        return sentence_eed
-
     for hypothesis, target_words in zip(preds, target):
+        if not target_words:
+            continue
         score = _compute_sentence_statistics(hypothesis, target_words, alpha, rho, deletion, insertion)
         sentence_eed.append(score)
 
@@ -375,6 +378,7 @@ def extended_edit_distance(
     """Compute extended edit distance score (`ExtendedEditDistance`_) [1] for strings or list of strings.
 
     The metric utilises the Levenshtein distance and extends it by adding a jump operation.
+    Sentences without references are skipped. If none can be scored, the average is zero.
 
     Args:
         preds: An iterable of hypothesis corpus.
@@ -408,8 +412,4 @@ def extended_edit_distance(
 
     sentence_level_scores = _eed_update(preds, target, language, alpha, rho, deletion, insertion)
 
-    average = _eed_compute(sentence_level_scores)
-
-    if return_sentence_level_score:
-        return average, stack(sentence_level_scores)
-    return average
+    return _eed_compute(sentence_level_scores, return_sentence_level_score)
