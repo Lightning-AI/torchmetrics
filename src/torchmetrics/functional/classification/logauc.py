@@ -17,10 +17,20 @@ import torch
 from torch import Tensor
 from typing_extensions import Literal
 
-from torchmetrics.functional.classification.roc import binary_roc, multiclass_roc, multilabel_roc
+from torchmetrics.functional.classification.precision_recall_curve import (
+    _multiclass_precision_recall_curve_arg_validation,
+    _multiclass_precision_recall_curve_format,
+    _multiclass_precision_recall_curve_tensor_validation,
+    _multiclass_precision_recall_curve_update,
+    _multilabel_precision_recall_curve_arg_validation,
+    _multilabel_precision_recall_curve_format,
+    _multilabel_precision_recall_curve_tensor_validation,
+    _multilabel_precision_recall_curve_update,
+)
+from torchmetrics.functional.classification.roc import _multiclass_roc_compute, _multilabel_roc_compute, binary_roc
 from torchmetrics.utilities import rank_zero_warn
 from torchmetrics.utilities.compute import _auc_compute_without_check, _safe_divide
-from torchmetrics.utilities.data import interp
+from torchmetrics.utilities.data import _bincount, interp
 from torchmetrics.utilities.enums import ClassificationTask
 
 
@@ -78,6 +88,9 @@ def _reduce_logauc(
             "LogAUC score for one or more classes/labels was `nan`. Ignoring these classes in {average}-average."
         )
     idx = ~torch.isnan(scores)
+    if weights is not None:
+        # `weights` counts the positive samples: a class without any has no ROC curve, so it is left out too
+        idx &= weights > 0
     if average is None or average == "none":
         return scores
     if average == "macro":
@@ -86,6 +99,31 @@ def _reduce_logauc(
         weights = _safe_divide(weights[idx], weights[idx].sum())
         return (scores[idx] * weights).sum()
     raise ValueError(f"Got unknown average parameter: {average}. Please choose one of ['macro', 'weighted', 'none'].")
+
+
+def _multiclass_logauc_compute(
+    state: Union[Tensor, Tuple[Tensor, Tensor]],
+    num_classes: int,
+    fpr_range: Tuple[float, float],
+    average: Optional[Literal["macro", "none"]],
+    thresholds: Optional[Tensor],
+) -> Tensor:
+    fpr, tpr, _ = _multiclass_roc_compute(state, num_classes, thresholds)
+    positives = _bincount(state[1], minlength=num_classes).float() if thresholds is None else state[0][:, 1, :].sum(-1)
+    return _reduce_logauc(fpr, tpr, fpr_range, average, weights=positives)
+
+
+def _multilabel_logauc_compute(
+    state: Union[Tensor, Tuple[Tensor, Tensor]],
+    num_labels: int,
+    fpr_range: Tuple[float, float],
+    average: Optional[Literal["macro", "none"]],
+    thresholds: Optional[Tensor],
+    ignore_index: Optional[int] = None,
+) -> Tensor:
+    fpr, tpr, _ = _multilabel_roc_compute(state, num_labels, thresholds, ignore_index)
+    positives = (state[1] == 1).sum(dim=0).float() if thresholds is None else state[0][:, 1, :].sum(-1)
+    return _reduce_logauc(fpr, tpr, fpr_range, average, weights=positives)
 
 
 def binary_logauc(
@@ -226,17 +264,20 @@ def multiclass_logauc(
         ...                       [0.05, 0.05, 0.05, 0.75, 0.05]])
         >>> target = torch.tensor([0, 1, 3, 2])
         >>> multiclass_logauc(preds, target, num_classes=5, average="macro", thresholds=None)
-        tensor(0.4000)
+        tensor(0.5000)
         >>> multiclass_logauc(preds, target, num_classes=5, average=None, thresholds=None)
         tensor([1., 1., 0., 0., 0.])
 
     """
     if validate_args:
         _validate_fpr_range(fpr_range)
-    fpr, tpr, _ = multiclass_roc(
-        preds, target, num_classes, thresholds, average=None, ignore_index=ignore_index, validate_args=validate_args
+        _multiclass_precision_recall_curve_arg_validation(num_classes, thresholds, ignore_index)
+        _multiclass_precision_recall_curve_tensor_validation(preds, target, num_classes, ignore_index)
+    preds, target, thresholds = _multiclass_precision_recall_curve_format(
+        preds, target, num_classes, thresholds, ignore_index
     )
-    return _reduce_logauc(fpr, tpr, fpr_range, average)
+    state = _multiclass_precision_recall_curve_update(preds, target, num_classes, thresholds)
+    return _multiclass_logauc_compute(state, num_classes, fpr_range, average, thresholds)
 
 
 def multilabel_logauc(
@@ -316,8 +357,14 @@ def multilabel_logauc(
         tensor([0.5000, 0.0000, 0.6835])
 
     """
-    fpr, tpr, _ = multilabel_roc(preds, target, num_labels, thresholds, ignore_index, validate_args)
-    return _reduce_logauc(fpr, tpr, fpr_range, average=average)
+    if validate_args:
+        _multilabel_precision_recall_curve_arg_validation(num_labels, thresholds, ignore_index)
+        _multilabel_precision_recall_curve_tensor_validation(preds, target, num_labels, ignore_index)
+    preds, target, thresholds = _multilabel_precision_recall_curve_format(
+        preds, target, num_labels, thresholds, ignore_index
+    )
+    state = _multilabel_precision_recall_curve_update(preds, target, num_labels, thresholds)
+    return _multilabel_logauc_compute(state, num_labels, fpr_range, average, thresholds, ignore_index)
 
 
 def logauc(

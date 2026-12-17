@@ -20,10 +20,12 @@ from torchmetrics.classification.base import _ClassificationTaskWrapper
 from torchmetrics.classification.roc import BinaryROC, MulticlassROC, MultilabelROC
 from torchmetrics.functional.classification.logauc import (
     _binary_logauc_compute,
-    _reduce_logauc,
+    _multiclass_logauc_compute,
+    _multilabel_logauc_compute,
     _validate_fpr_range,
 )
 from torchmetrics.metric import Metric
+from torchmetrics.utilities.data import dim_zero_cat
 from torchmetrics.utilities.enums import ClassificationTask
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -224,7 +226,7 @@ class MulticlassLogAUC(MulticlassROC):
         >>> target = tensor([0, 1, 3, 2])
         >>> metric = MulticlassLogAUC(num_classes=5, average="macro", thresholds=None)
         >>> metric(preds, target)
-        tensor(0.4000)
+        tensor(0.5000)
         >>> metric = MulticlassLogAUC(num_classes=5, average=None, thresholds=None)
         >>> metric(preds, target)
         tensor([1., 1., 0., 0., 0.])
@@ -263,8 +265,8 @@ class MulticlassLogAUC(MulticlassROC):
 
     def compute(self) -> Tensor:  # type: ignore[override]
         """Computes the log AUC score."""
-        fpr, tpr, _ = super().compute()
-        return _reduce_logauc(fpr, tpr, fpr_range=self.fpr_range, average=self.average2)
+        state = (dim_zero_cat(self.preds), dim_zero_cat(self.target)) if self.thresholds is None else self.confmat
+        return _multiclass_logauc_compute(state, self.num_classes, self.fpr_range, self.average2, self.thresholds)
 
     def plot(  # type: ignore[override]
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None
@@ -413,8 +415,10 @@ class MultilabelLogAUC(MultilabelROC):
 
     def compute(self) -> Tensor:  # type: ignore[override]
         """Computes the log AUC score."""
-        fpr, tpr, _ = super().compute()
-        return _reduce_logauc(fpr, tpr, fpr_range=self.fpr_range, average=self.average2)
+        state = (dim_zero_cat(self.preds), dim_zero_cat(self.target)) if self.thresholds is None else self.confmat
+        return _multilabel_logauc_compute(
+            state, self.num_labels, self.fpr_range, self.average2, self.thresholds, self.ignore_index
+        )
 
     def plot(  # type: ignore[override]
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None

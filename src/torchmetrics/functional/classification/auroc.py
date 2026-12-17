@@ -62,6 +62,9 @@ def _reduce_auroc(
             UserWarning,
         )
     idx = ~torch.isnan(res)
+    if weights is not None:
+        # `weights` counts the positive samples: a class without any has no ROC curve, so it is left out too
+        idx &= weights > 0
     if average == "macro":
         return res[idx].mean()
     if average == "weighted" and weights is not None:
@@ -274,11 +277,11 @@ def multiclass_auroc(
         ...                       [0.05, 0.05, 0.05, 0.75, 0.05]])
         >>> target = torch.tensor([0, 1, 3, 2])
         >>> multiclass_auroc(preds, target, num_classes=5, average="macro", thresholds=None)
-        tensor(0.5333)
+        tensor(0.6667)
         >>> multiclass_auroc(preds, target, num_classes=5, average=None, thresholds=None)
         tensor([1.0000, 1.0000, 0.3333, 0.3333, 0.0000])
         >>> multiclass_auroc(preds, target, num_classes=5, average="macro", thresholds=5)
-        tensor(0.5333)
+        tensor(0.6667)
         >>> multiclass_auroc(preds, target, num_classes=5, average=None, thresholds=5)
         tensor([1.0000, 1.0000, 0.3333, 0.3333, 0.0000])
 

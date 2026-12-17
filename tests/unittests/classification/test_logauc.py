@@ -406,6 +406,19 @@ def test_binary_logauc_validates_inputs_by_default():
     BinaryLogAUC(validate_args=False).update(preds, target)
 
 
+@pytest.mark.parametrize("thresholds", [None, 5])
+def test_macro_logauc_leaves_out_classes_without_positives(thresholds):
+    """Check that the macro average skips a class absent from the targets instead of counting it as 0, see #3734."""
+    preds = torch.tensor([[0.7, 0.2, 0.1], [0.2, 0.6, 0.2], [0.6, 0.3, 0.1], [0.1, 0.8, 0.1]])
+    target = torch.tensor([0, 1, 0, 1])  # class 2 does not occur, and the other two are ranked perfectly
+    assert multiclass_logauc(preds, target, num_classes=3, average="macro", thresholds=thresholds) == 1.0
+    assert MulticlassLogAUC(num_classes=3, average="macro", thresholds=thresholds)(preds, target) == 1.0
+
+    target = torch.nn.functional.one_hot(target, num_classes=3)  # label 2 is never positive
+    assert multilabel_logauc(preds, target, num_labels=3, average="macro", thresholds=thresholds) == 1.0
+    assert MultilabelLogAUC(num_labels=3, average="macro", thresholds=thresholds)(preds, target) == 1.0
+
+
 @pytest.mark.parametrize(
     ("metric", "kwargs"),
     [
