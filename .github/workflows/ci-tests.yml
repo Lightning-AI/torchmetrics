@@ -170,7 +170,7 @@ jobs:
           uv pip install -q "urllib3>1.0"
           # wget is simpler but does not work on Windows
           python -c "from urllib.request import urlretrieve ; urlretrieve('$S3_DATA', 'data.zip')"
-          unzip -o data.zip
+          python -m zipfile -e data.zip .
           ls -l _data/*
 
       - name: Export README tests
