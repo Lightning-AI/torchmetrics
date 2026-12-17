@@ -148,10 +148,10 @@ def test_chrf_empty_class():
 
 
 @pytest.mark.parametrize("metric_kind", ["functional", "class"])
-def test_chrf_empty_return_sentence_level_score(metric_kind):
+@pytest.mark.parametrize("targets", [[[]], []])
+def test_chrf_empty_return_sentence_level_score(metric_kind, targets):
     """Test that empty input with return_sentence_level_score=True returns a score and an empty tensor."""
     preds = []
-    targets = [[]]
     if metric_kind == "functional":
         result = chrf_score(preds, targets, return_sentence_level_score=True)
     else:
