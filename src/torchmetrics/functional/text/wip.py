@@ -42,7 +42,7 @@ def _wip_update(
     errors = tensor(0.0)
     target_total = tensor(0.0)
     preds_total = tensor(0.0)
-    for pred, tgt in zip(preds, target):
+    for pred, tgt in zip(preds, target, strict=True):
         pred_tokens = pred.split()
         target_tokens = tgt.split()
         errors += _edit_distance(pred_tokens, target_tokens)
@@ -77,6 +77,10 @@ def word_information_preserved(preds: Union[str, list[str]], target: Union[str, 
     Args:
         preds: Transcription(s) to score as a string or list of strings
         target: Reference(s) for each speech input as a string or list of strings
+
+    Raises:
+        ValueError:
+            If the number of transcriptions differs from the number of references.
 
     Returns:
         Word Information preserved rate
