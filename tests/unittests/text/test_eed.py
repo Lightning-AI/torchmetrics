@@ -114,6 +114,24 @@ def test_eed_empty_with_non_empty_hyp_class():
     assert eed_metric(hyp, ref) == tensor(0.0)
 
 
+def test_eed_empty_target_functional():
+    """Test that eed handles completely empty targets and per-sample empty reference lists."""
+    assert extended_edit_distance([], []) == tensor(0.0)
+    assert extended_edit_distance(["a", "b"], [[], []]) == tensor(0.0)
+    assert extended_edit_distance(["a", "b"], [["c"], []]) == extended_edit_distance(["a"], [["c"]])
+    assert extended_edit_distance(["a", "b"], [[], ["c"]]) == extended_edit_distance(["b"], [["c"]])
+
+
+def test_eed_empty_target_class():
+    """Test that ExtendedEditDistance handles empty targets and per-sample empty reference lists."""
+    eed_metric = ExtendedEditDistance()
+    assert eed_metric([], []) == tensor(0.0)
+    eed_metric.reset()
+    assert eed_metric(["a", "b"], [["c"], []]) == extended_edit_distance(["a"], [["c"]])
+    eed_metric.reset()
+    assert eed_metric(["a", "b"], [[], ["c"]]) == extended_edit_distance(["b"], [["c"]])
+
+
 def test_eed_return_sentence_level_score_functional():
     """Test that eed can return sentence level scores."""
     hyp = _inputs_single_sentence_multiple_references.preds

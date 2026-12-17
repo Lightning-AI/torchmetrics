@@ -352,10 +352,12 @@ def _eed_update(
         sentence_eed = []
 
     # return tensor(0.0) if target or preds is empty
-    if 0 in (len(preds), len(target[0])):
+    if not preds or not target:
         return sentence_eed
 
     for hypothesis, target_words in zip(preds, target):
+        if not target_words:
+            continue
         score = _compute_sentence_statistics(hypothesis, target_words, alpha, rho, deletion, insertion)
         sentence_eed.append(score)
 
