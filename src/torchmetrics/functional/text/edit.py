@@ -51,14 +51,16 @@ def _edit_distance_compute(
     reduction: Optional[Literal["mean", "sum", "none"]] = "mean",
 ) -> Tensor:
     """Compute final edit distance reduced over the batch."""
-    if edit_scores.numel() == 0:
-        return torch.tensor(0, dtype=torch.int32)
     if reduction == "mean":
+        if edit_scores.numel() == 0 or num_elements == 0:
+            return torch.tensor(0.0, dtype=torch.float32, device=edit_scores.device)
         return edit_scores.sum() / num_elements
     if reduction == "sum":
+        if edit_scores.numel() == 0:
+            return torch.tensor(0, dtype=torch.int32, device=edit_scores.device)
         return edit_scores.sum()
     if reduction is None or reduction == "none":
-        return edit_scores
+        return edit_scores.to(dtype=torch.int32)
     raise ValueError("Expected argument `reduction` to either be 'sum', 'mean', 'none' or None")
 
 
