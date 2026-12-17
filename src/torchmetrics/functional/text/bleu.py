@@ -87,9 +87,10 @@ def _bleu_score_update(
 
     for pred, targets in zip(preds_, target_):
         preds_len += len(pred)
-        target_len_list = [len(tgt) for tgt in targets]
-        target_len_diff = [abs(len(pred) - x) for x in target_len_list]
-        target_len += target_len_list[target_len_diff.index(min(target_len_diff))]
+        if targets:
+            target_len_list = [len(tgt) for tgt in targets]
+            target_len_diff = [abs(len(pred) - x) for x in target_len_list]
+            target_len += target_len_list[target_len_diff.index(min(target_len_diff))]
         preds_counter: Counter = _count_ngram(pred, n_gram)
         target_counter: Counter = Counter()
 

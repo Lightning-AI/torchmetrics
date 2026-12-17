@@ -152,3 +152,19 @@ def test_equivalence_of_available_tokenizers_and_annotation():
 
 def _should_skip_tokenizer(tokenizer: _TokenizersLiteral) -> bool:
     return tokenizer == "ko-mecab" and not RequirementCache("mecab-ko")
+
+
+def test_sacre_bleu_empty_references_functional():
+    """Test that sacre_bleu_score handles empty reference lists without raising ValueError."""
+    assert sacre_bleu_score(["a"], [[]]) == tensor(0.0)
+    mixed = sacre_bleu_score(["the cat", "orphan"], [["the cat"], []], n_gram=1)
+    expected = sacre_bleu_score(["the cat", "orphan"], [["the cat"], [""]], n_gram=1)
+    assert mixed == expected
+
+
+def test_sacre_bleu_empty_references_class():
+    """Test that SacreBLEUScore handles empty reference lists without raising ValueError."""
+    assert SacreBLEUScore()(["a"], [[]]) == tensor(0.0)
+    mixed = SacreBLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], []])
+    expected = SacreBLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], [""]])
+    assert mixed == expected

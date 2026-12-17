@@ -141,3 +141,19 @@ def test_no_and_uniform_weights_class():
     no_weights_score = no_weights_bleu(preds, targets)
     uniform_weights_score = uniform_weights_bleu(preds, targets)
     assert no_weights_score == uniform_weights_score
+
+
+def test_bleu_empty_references_functional():
+    """Test that bleu_score handles empty reference lists without raising ValueError."""
+    assert bleu_score(["a"], [[]]) == tensor(0.0)
+    mixed = bleu_score(["the cat", "orphan"], [["the cat"], []], n_gram=1)
+    expected = bleu_score(["the cat", "orphan"], [["the cat"], [""]], n_gram=1)
+    assert mixed == expected
+
+
+def test_bleu_empty_references_class():
+    """Test that BLEUScore handles empty reference lists without raising ValueError."""
+    assert BLEUScore()(["a"], [[]]) == tensor(0.0)
+    mixed = BLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], []])
+    expected = BLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], [""]])
+    assert mixed == expected
