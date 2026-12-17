@@ -107,26 +107,29 @@ the native `MetricCollection`_ module can also be used to wrap multiple metrics.
 
 .. testcode::
 
+    from torch import nn
     from torchmetrics import MetricCollection
     from torchmetrics.classification import BinaryAccuracy
 
-    class MyModule(torch.nn.Module):
+    class MyModule(nn.Module):
         def __init__(self):
-            ...
+            super().__init__()
             # valid ways metrics will be identified as child modules
             self.metric1 = BinaryAccuracy()
-            self.metric2 = nn.ModuleList(BinaryAccuracy())
+            self.metric2 = nn.ModuleList([BinaryAccuracy()])
             self.metric3 = nn.ModuleDict({'accuracy': BinaryAccuracy()})
             self.metric4 = MetricCollection([BinaryAccuracy()]) # torchmetrics built-in collection class
 
         def forward(self, batch):
-            data, target = batch
-            preds = self(data)
-            ...
+            preds, target = batch
             val1 = self.metric1(preds, target)
             val2 = self.metric2[0](preds, target)
             val3 = self.metric3['accuracy'](preds, target)
             val4 = self.metric4(preds, target)
+            return val1, val2, val3, val4
+
+    module = MyModule()
+    assert len(list(module.children())) == 4
 
 You can always check which device the metric is located on using the `.device` property.
 
