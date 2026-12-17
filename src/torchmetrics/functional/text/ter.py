@@ -593,6 +593,6 @@ def translation_edit_rate(
     )
     ter_score = _ter_compute(total_num_edits, total_tgt_length)
 
-    if sentence_ter:
+    if sentence_ter is not None:
         return ter_score, sentence_ter
     return ter_score
