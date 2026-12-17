@@ -14,6 +14,7 @@
 from functools import partial
 
 import pytest
+import torch
 from nltk.metrics.distance import edit_distance as nltk_edit_distance
 
 from torchmetrics.functional.text.edit import edit_distance
@@ -130,6 +131,32 @@ class TestEditDistance(TextTester):
 def test_edit_empty_functional():
     """Test functional implementation of metric with empty inputs."""
     assert edit_distance([], []) == 0
+    assert edit_distance([], [], reduction="mean").dtype == torch.float32
+    assert edit_distance([], [], reduction="sum").dtype == torch.int32
+
+    for reduction in (None, "none"):
+        out = edit_distance([], [], reduction=reduction)
+        assert out.shape == (0,)
+        assert out.dtype == torch.int32
+
+    with pytest.raises(ValueError, match="Expected argument `reduction`"):
+        edit_distance([], [], reduction="invalid")  # type: ignore[arg-type]
+
+
+def test_edit_empty_class():
+    """Test class implementation of metric with empty updates."""
+    mean_metric = EditDistance(reduction="mean")
+    mean_metric.update([], [])
+    mean_out = mean_metric.compute()
+    assert mean_out == 0
+    assert mean_out.dtype == torch.float32
+
+    for reduction in (None, "none"):
+        none_metric = EditDistance(reduction=reduction)
+        none_metric.update([], [])
+        none_out = none_metric.compute()
+        assert none_out.shape == (0,)
+        assert none_out.dtype == torch.int32
 
 
 def test_edit_raise_errors():
