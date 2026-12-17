@@ -113,6 +113,8 @@ class TranslationEditRate(Metric):
         """Calculate the translate error rate (TER)."""
         ter = _ter_compute(self.total_num_edits, self.total_tgt_len)
         if self.sentence_ter is not None:
+            if len(self.sentence_ter) == 0:
+                return ter, torch.tensor([], device=self.device)
             return ter, torch.cat(self.sentence_ter)
         return ter
 

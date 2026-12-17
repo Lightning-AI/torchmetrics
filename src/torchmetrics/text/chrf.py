@@ -160,9 +160,14 @@ class CHRFScore(Metric):
     def compute(self) -> Union[Tensor, tuple[Tensor, Tensor]]:
         """Calculate chrF/chrF++ score."""
         if self.sentence_chrf_score is not None:
+            sentence_chrf_score = (
+                torch.cat(self.sentence_chrf_score)
+                if len(self.sentence_chrf_score) > 0
+                else torch.tensor([], device=self.device)
+            )
             return (
                 _chrf_score_compute(*self._convert_states_to_dicts(), self.n_order, self.beta),
-                torch.cat(self.sentence_chrf_score),
+                sentence_chrf_score,
             )
         return _chrf_score_compute(*self._convert_states_to_dicts(), self.n_order, self.beta)
 

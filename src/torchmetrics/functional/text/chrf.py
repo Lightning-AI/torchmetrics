@@ -635,6 +635,8 @@ def chrf_score(
         beta,
     )
 
-    if sentence_chrf_score:
+    if sentence_chrf_score is not None:
+        if len(sentence_chrf_score) == 0:
+            return chrf_f_score, torch.tensor([])
         return chrf_f_score, torch.cat(sentence_chrf_score)
     return chrf_f_score

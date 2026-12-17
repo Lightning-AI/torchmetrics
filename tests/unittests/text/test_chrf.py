@@ -147,6 +147,23 @@ def test_chrf_empty_class():
     assert chrf(preds, targets) == tensor(0.0)
 
 
+@pytest.mark.parametrize("metric_kind", ["functional", "class"])
+@pytest.mark.parametrize("targets", [[[]], []])
+def test_chrf_empty_return_sentence_level_score(metric_kind, targets):
+    """Test that empty input with return_sentence_level_score=True returns a score and an empty tensor."""
+    preds = []
+    if metric_kind == "functional":
+        result = chrf_score(preds, targets, return_sentence_level_score=True)
+    else:
+        metric = CHRFScore(return_sentence_level_score=True)
+        metric.update(preds, targets)
+        result = metric.compute()
+    assert isinstance(result, tuple)
+    score, sentence_scores = result
+    assert score == tensor(0.0)
+    assert sentence_scores.numel() == 0
+
+
 def test_chrf_return_sentence_level_score_functional():
     """Test that chrf can return sentence level scores."""
     preds = _inputs_single_sentence_multiple_references.preds

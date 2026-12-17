@@ -146,6 +146,26 @@ def test_ter_empty_class():
     assert ter_metric(preds, targets) == tensor(0.0)
 
 
+@pytest.mark.parametrize("targets", [[[]], []])
+def test_ter_empty_return_sentence_level_score_functional(targets):
+    """Test that empty input with return_sentence_level_score=True still returns a 2-tuple."""
+    result = translation_edit_rate([], targets, return_sentence_level_score=True)
+    assert isinstance(result, tuple)
+    score, sentence_ter = result
+    assert score == tensor(0.0)
+    assert len(sentence_ter) == 0
+
+
+@pytest.mark.parametrize("targets", [[[]], []])
+def test_ter_empty_return_sentence_level_score_class(targets):
+    """Test that empty input with return_sentence_level_score=True does not crash in compute."""
+    ter_metric = TranslationEditRate(return_sentence_level_score=True)
+    ter_metric.update([], targets)
+    score, sentence_ter = ter_metric.compute()
+    assert score == tensor(0.0)
+    assert sentence_ter.numel() == 0
+
+
 def test_ter_empty_with_non_empty_hyp_functional():
     """Test that zero is returned on empty target input for functional metric."""
     preds = ["python"]
