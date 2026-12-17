@@ -266,24 +266,30 @@ The following contains a list of pitfalls to be aware of:
     metric on the main process, you need to disable the default behavior of the metric to synchronize the metric values
     across all processes. This can be done by setting the ``sync_on_compute`` flag to ``False`` when initializing the
     metric. Not doing so can lead to race conditions and processes hanging.
+    For FID, call ``update()`` for both real and generated images, then compute the score once at the end of the epoch.
 
 .. testcode:: python
 
+    from torchmetrics.image.fid import FrechetInceptionDistance
+
     class MyModule(LightningModule):
 
-        def __init__(self, num_classes):
-            ...
-            self.metric = torchmetrics.image.FrechetInceptionDistance(sync_on_compute=False)
+        def __init__(self, generator):
+            super().__init__()
+            self.generator = generator
+            self.metric = FrechetInceptionDistance(sync_on_compute=False)
 
         @rank_zero_only
         def validation_step(self, batch, batch_idx):
-            image, target = batch
-            generated_image = self(x)
-            ...
-            self.metric(image, real=True)
-            self.metric(generated_image, real=False)
-            val = self.metric.compute()  # this will only be called on the main process
-            self.log('val_fid', val)
+            image, _ = batch
+            generated_image = self.generator(image)
+            self.metric.update(image, real=True)
+            self.metric.update(generated_image, real=False)
+
+        @rank_zero_only
+        def on_validation_epoch_end(self):
+            self.log("val_fid", self.metric.compute(), rank_zero_only=True)
+            self.metric.reset()
 
 * Calling ``self.log("val", self.metric(preds, target))`` with the intention of logging the metric object. Because
   ``self.metric(preds, target)`` corresponds to calling the ``forward`` method, this will return a tensor and not the
