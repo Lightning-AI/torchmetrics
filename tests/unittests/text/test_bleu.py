@@ -144,16 +144,26 @@ def test_no_and_uniform_weights_class():
 
 
 def test_bleu_empty_references_functional():
-    """Test that bleu_score handles empty reference lists without raising ValueError."""
+    """Test that bleu_score skips examples with empty reference lists without raising ValueError."""
     assert bleu_score(["a"], [[]]) == tensor(0.0)
-    mixed = bleu_score(["the cat", "orphan"], [["the cat"], []], n_gram=1)
-    expected = bleu_score(["the cat", "orphan"], [["the cat"], [""]], n_gram=1)
-    assert mixed == expected
+    assert bleu_score(["a", "b"], [[], []]) == tensor(0.0)
+    assert bleu_score(["the cat", "orphan"], [["the cat"], []], n_gram=1) == bleu_score(
+        ["the cat"], [["the cat"]], n_gram=1
+    )
+    base = bleu_score(["a b c d"], [["a b c d e f g h i j"]])
+    mixed = bleu_score(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], []])
+    assert mixed == base
 
 
 def test_bleu_empty_references_class():
-    """Test that BLEUScore handles empty reference lists without raising ValueError."""
+    """Test that BLEUScore skips examples with empty reference lists across updates."""
     assert BLEUScore()(["a"], [[]]) == tensor(0.0)
-    mixed = BLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], []])
-    expected = BLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], [""]])
-    assert mixed == expected
+    assert BLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], []]) == BLEUScore(n_gram=1)(
+        ["the cat"], [["the cat"]]
+    )
+
+    base = BLEUScore()(["a b c d"], [["a b c d e f g h i j"]])
+    metric = BLEUScore()
+    metric.update(["a b c d"], [["a b c d e f g h i j"]])
+    metric.update(["u v w x y z"], [[]])
+    assert metric.compute() == base

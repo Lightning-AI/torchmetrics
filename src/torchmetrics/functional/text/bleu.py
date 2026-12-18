@@ -86,11 +86,12 @@ def _bleu_score_update(
     preds_: Sequence[Sequence[str]] = [tokenizer(line) if line else [] for line in preds]
 
     for pred, targets in zip(preds_, target_):
+        if not targets:
+            continue
         preds_len += len(pred)
-        if targets:
-            target_len_list = [len(tgt) for tgt in targets]
-            target_len_diff = [abs(len(pred) - x) for x in target_len_list]
-            target_len += target_len_list[target_len_diff.index(min(target_len_diff))]
+        target_len_list = [len(tgt) for tgt in targets]
+        target_len_diff = [abs(len(pred) - x) for x in target_len_list]
+        target_len += target_len_list[target_len_diff.index(min(target_len_diff))]
         preds_counter: Counter = _count_ngram(pred, n_gram)
         target_counter: Counter = Counter()
 
