@@ -70,3 +70,17 @@ class TestMatchErrorRate(TextTester):
             metric_module=MatchErrorRate,
             metric_functional=match_error_rate,
         )
+
+
+@pytest.mark.parametrize(
+    ("preds", "target", "expected"),
+    [
+        ([], [], 0.0),
+        ([""], [""], 0.0),
+        (["a"], [""], 1.0),
+        ([""], ["a"], 1.0),
+    ],
+)
+def test_mer_empty_inputs(preds, target, expected):
+    assert float(match_error_rate(preds, target)) == expected
+    assert float(MatchErrorRate()(preds, target)) == expected

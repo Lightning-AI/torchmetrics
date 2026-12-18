@@ -61,7 +61,7 @@ def _mer_compute(errors: Tensor, total: Tensor) -> Tensor:
         Match error rate score
 
     """
-    return errors / total
+    return errors / total.clamp_min(1)
 
 
 def match_error_rate(preds: Union[str, list[str]], target: Union[str, list[str]]) -> Tensor:

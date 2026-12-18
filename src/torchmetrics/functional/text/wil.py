@@ -66,7 +66,9 @@ def _word_info_lost_compute(errors: Tensor, target_total: Tensor, preds_total: T
         Word Information Lost score
 
     """
-    return 1 - ((errors / target_total) * (errors / preds_total))
+    if target_total == 0 and preds_total == 0:
+        return tensor(0.0, dtype=errors.dtype, device=errors.device)
+    return 1 - ((errors / target_total.clamp_min(1)) * (errors / preds_total.clamp_min(1)))
 
 
 def word_information_lost(preds: Union[str, list[str]], target: Union[str, list[str]]) -> Tensor:

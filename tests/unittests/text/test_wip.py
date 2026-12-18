@@ -68,3 +68,17 @@ class TestWordInfoPreserved(TextTester):
             metric_module=WordInfoPreserved,
             metric_functional=word_information_preserved,
         )
+
+
+@pytest.mark.parametrize(
+    ("preds", "target", "expected"),
+    [
+        ([], [], 1.0),
+        ([""], [""], 1.0),
+        (["a"], [""], 0.0),
+        ([""], ["a"], 0.0),
+    ],
+)
+def test_wip_empty_inputs(preds, target, expected):
+    assert float(word_information_preserved(preds, target)) == expected
+    assert float(WordInfoPreserved()(preds, target)) == expected

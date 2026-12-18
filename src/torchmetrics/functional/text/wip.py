@@ -65,7 +65,9 @@ def _wip_compute(errors: Tensor, target_total: Tensor, preds_total: Tensor) -> T
         Word Information Preserved score
 
     """
-    return (errors / target_total) * (errors / preds_total)
+    if target_total == 0 and preds_total == 0:
+        return tensor(1.0, dtype=errors.dtype, device=errors.device)
+    return (errors / target_total.clamp_min(1)) * (errors / preds_total.clamp_min(1))
 
 
 def word_information_preserved(preds: Union[str, list[str]], target: Union[str, list[str]]) -> Tensor:
