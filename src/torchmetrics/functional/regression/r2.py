@@ -44,6 +44,16 @@ def _r2_score_update(preds: Tensor, target: Tensor) -> tuple[Tensor, Tensor, Ten
     return sum_squared_obs, sum_obs, rss, target.size(0)
 
 
+def _r2_centered_moments(target: Tensor) -> tuple[Tensor, Tensor]:
+    """Center relative to a sample so repeated values give an exact zero sum of squares."""
+    if not target.is_floating_point():
+        target = target.float()
+    origin = target[:1]
+    offsets = target - origin
+    mean_offset = offsets.mean(dim=0)
+    return origin.squeeze(0) + mean_offset, (offsets - mean_offset).square().sum(dim=0)
+
+
 def _r2_score_compute(
     sum_squared_obs: Tensor,
     sum_obs: Tensor,
@@ -83,11 +93,9 @@ def _r2_score_compute(
         mean_obs = sum_obs / num_obs
         tss = sum_squared_obs - sum_obs * mean_obs
 
-    # Preserve the near-constant fallback without an absolute threshold on the input scale.
-    tss_tolerance = torch.finfo(tss.dtype).eps * sum_squared_obs
     cond_rss = rss != 0
-    # Preserve non-finite results instead of reporting a finite score.
-    cond_tss = (tss > tss_tolerance) | ~torch.isfinite(tss)
+    # Keep non-finite results visible and use the fallback only for zero spread.
+    cond_tss = (tss > 0) | ~torch.isfinite(tss)
     cond = cond_rss & cond_tss
 
     raw_scores = torch.ones_like(rss)
@@ -142,8 +150,7 @@ def r2_score(
     where the parameter :math:`k` (the number of independent regressors) should
     be provided as the ``adjusted`` argument.
 
-    For constant targets, the score is 1 for perfect predictions and 0 otherwise. Near-constant targets are detected
-    using a tolerance proportional to the target sum of squares and the computation dtype's machine epsilon.
+    For constant targets, the score is 1 for perfect predictions and 0 otherwise.
 
     Args:
         preds: estimated labels
@@ -179,5 +186,5 @@ def r2_score(
 
     """
     sum_squared_obs, sum_obs, rss, num_obs = _r2_score_update(preds, target)
-    tss = ((target - sum_obs / num_obs) ** 2).sum(dim=0)
+    _, tss = _r2_centered_moments(target)
     return _r2_score_compute(sum_squared_obs, sum_obs, rss, num_obs, adjusted, multioutput, tss=tss)

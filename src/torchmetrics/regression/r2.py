@@ -16,7 +16,7 @@ from typing import Any, Optional, Union
 
 from torch import Tensor, tensor
 
-from torchmetrics.functional.regression.r2 import _r2_score_compute, _r2_score_update
+from torchmetrics.functional.regression.r2 import _r2_centered_moments, _r2_score_compute, _r2_score_update
 from torchmetrics.metric import Metric
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -37,8 +37,7 @@ class R2Score(Metric):
     .. math:: R^2_{adj} = 1 - \frac{(1-R^2)(n-1)}{n-k-1}
 
     where the parameter :math:`k` (the number of independent regressors) should be provided as the `adjusted` argument.
-    For constant targets, the score is 1 for perfect predictions and 0 otherwise. Near-constant targets are detected
-    using a tolerance proportional to the target sum of squares and the computation dtype's machine epsilon.
+    For constant targets, the score is 1 for perfect predictions and 0 otherwise.
     By definition the score is bounded between :math:`-inf` and 1.0, with 1.0 indicating
     perfect prediction, 0 indicating constant prediction and negative values indicating worse than constant prediction.
 
@@ -139,14 +138,14 @@ class R2Score(Metric):
         sum_squared_error, sum_error, residual, total = _r2_score_update(preds, target)
         if total == 0:
             return
-        mean = sum_error / total
+        mean, tss = _r2_centered_moments(target)
         self._reduce_states({
             "sum_squared_error": sum_squared_error,
             "sum_error": sum_error,
             "residual": residual,
             "total": self.total.new_tensor(total),
             "target_mean": mean,
-            "target_sum_squared_deviation": ((target - mean) ** 2).sum(dim=0),
+            "target_sum_squared_deviation": tss,
         })
 
     def _reduce_states(self, incoming_state: dict[str, Any]) -> None:
@@ -182,8 +181,9 @@ class R2Score(Metric):
             # Distributed synchronization gathers centered moments and their observation counts.
             counts = total.reshape((-1,) + (1,) * (self.target_mean.ndim - 1))
             total = total.sum()
-            mean = (self.target_mean * (counts.to(self.target_mean.dtype) / total)).sum(dim=0)
-            tss = (tss + counts * (self.target_mean - mean).square()).sum(dim=0)
+            offsets = self.target_mean - self.target_mean[0]
+            mean_offset = (offsets * (counts.to(self.target_mean.dtype) / total)).sum(dim=0)
+            tss = (tss + counts * (offsets - mean_offset).square()).sum(dim=0)
         return _r2_score_compute(
             self.sum_squared_error, self.sum_error, self.residual, total, self.adjusted, self.multioutput, tss=tss
         )

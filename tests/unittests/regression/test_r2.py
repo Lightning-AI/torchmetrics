@@ -157,12 +157,27 @@ def test_warning_on_too_large_adjusted(metric_class=R2Score):
 
 
 @pytest.mark.parametrize("scale", [1e-3, 1.0, 1e3])
-def test_constant_target(scale):
-    """Check for a near constant target that a value of 0 is returned."""
+def test_near_constant_target(scale):
+    """Nonzero target variation can give a large negative score (#1573)."""
     y_true = torch.tensor([-5.1608, -5.1609, -5.1608, -5.1608, -5.1608, -5.1608]) * scale
     y_pred = torch.tensor([-3.9865, -5.4648, -5.0238, -4.3899, -5.6672, -4.7336]) * scale
-    score = r2_score(preds=y_pred, target=y_true)
-    assert score == 0
+    expected = sk_r2score(y_true.double().numpy(), y_pred.double().numpy())
+    assert r2_score(preds=y_pred, target=y_true).item() == pytest.approx(expected, rel=1e-5)
+
+
+@pytest.mark.parametrize("offset", [0.0, 2**30])
+@pytest.mark.parametrize("stateful", [False, True])
+def test_r2_translation_invariance(offset, stateful):
+    """A common offset preserves the score, including across singleton batches."""
+    target = torch.tensor([0.0, 32.0], dtype=torch.float64) + offset
+    preds = torch.tensor([0.0, 16.0], dtype=torch.float64) + offset
+    if stateful:
+        metric = R2Score().set_dtype(torch.float64)
+        metric.update(preds[:1], target[:1])
+        metric.update(preds[1:], target[1:])
+        assert metric.compute() == 0.5
+    else:
+        assert r2_score(preds, target) == 0.5
 
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
