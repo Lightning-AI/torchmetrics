@@ -210,6 +210,14 @@ def test_search_recall_hand_computed():
     ) == pytest.approx(1 / 3)
     # a duplicated id is only counted once
     assert search_recall(torch.tensor([[0, 0, 0]]), target, k=3) == pytest.approx(1 / 3)
+    # also for the distance recall, where a repeated id would otherwise pass the threshold again
+    dup_kwargs = {"k": 2, "target_scores": torch.tensor([[0.1, 0.2]]), "epsilon": 0}
+    dup_target = torch.tensor([[10, 20]])
+    dup_preds = torch.tensor([[10, 10]])
+    assert search_recall(dup_preds, dup_target, k=2) == pytest.approx(1 / 2)
+    assert search_recall(dup_preds, dup_target, preds_scores=torch.tensor([[0.1, 0.1]]), **dup_kwargs) == (
+        pytest.approx(1 / 2)
+    )
     # only the first k results are considered, after ordering by score when scores are given
     assert search_recall(torch.tensor([[5, 0, 1]]), target, k=2) == pytest.approx(1 / 2)
     assert search_recall(

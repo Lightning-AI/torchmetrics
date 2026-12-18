@@ -54,7 +54,8 @@ class SearchRecall(Metric):
 
     - ``preds`` (:class:`~torch.Tensor`): An integer tensor of shape ``(num_queries, num_results)`` with the ids
       of the items returned by the approximate search. A 1D tensor is treated as a single query. Negative ids
-      (``-1`` is what FAISS returns when it finds fewer than ``num_results`` items) never count as correct.
+      (``-1`` is what FAISS returns when it finds fewer than ``num_results`` items) never count as correct, and an
+      id that appears more than once in the first ``k`` results counts only once.
     - ``target`` (:class:`~torch.Tensor`): An integer tensor of shape ``(num_queries, num_neighbours)`` with the
       ids of the exact nearest neighbours, where ``num_neighbours >= k``.
     - ``preds_scores`` (:class:`~torch.Tensor`, optional): distances (or similarities) of the returned items, same

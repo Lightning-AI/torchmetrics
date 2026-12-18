@@ -96,6 +96,9 @@ def _search_recall_update(
     else:
         if preds_scores is None or target_scores is None:
             raise ValueError("Arguments `preds_scores` and `target_scores` are required when `epsilon` is set.")
+        # a returned id counts once, as in the id-based recall: later copies of an id in the first k are misses
+        repeated = (found.unsqueeze(-1) == found.unsqueeze(-2)).tril(diagonal=-1).any(dim=-1)
+        valid = valid & ~repeated
         # distance (or similarity) of the k-th exact neighbour, relaxed by `epsilon` times its magnitude and by
         # `tolerance`, so that the threshold also relaxes for negative scores such as cosine similarities
         kth = target_scores[:, k - 1 : k]
@@ -137,7 +140,8 @@ def search_recall(
     Args:
         preds: ids of the items returned by the approximate search, an integer tensor of shape
             ``(num_queries, num_results)``. A 1D tensor is treated as a single query. Negative ids (``-1`` is what
-            FAISS returns when it finds fewer than ``num_results`` items) never count as correct.
+            FAISS returns when it finds fewer than ``num_results`` items) never count as correct, and an id that
+            appears more than once in the first ``k`` results counts only once.
         target: ids of the exact nearest neighbours, an integer tensor of shape ``(num_queries, num_neighbours)``
             with ``num_neighbours >= k``.
         k: number of neighbours to evaluate, i.e. the ``k`` in recall@k.
