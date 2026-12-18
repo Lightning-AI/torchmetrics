@@ -225,6 +225,14 @@ Or directly from conda
 
 .. toctree::
    :maxdepth: 2
+   :name: search
+   :caption: Search
+   :glob:
+
+   search/*
+
+.. toctree::
+   :maxdepth: 2
    :name: segmentation
    :caption: Segmentation
    :glob:
