@@ -68,3 +68,17 @@ class TestWordInfoLost(TextTester):
             metric_module=WordInfoLost,
             metric_functional=word_information_lost,
         )
+
+
+@pytest.mark.parametrize(
+    ("preds", "target", "expected"),
+    [
+        ([], [], 0.0),
+        ([""], [""], 0.0),
+        (["a"], [""], 1.0),
+        ([""], ["a"], 1.0),
+    ],
+)
+def test_wil_empty_inputs(preds, target, expected):
+    assert float(word_information_lost(preds, target)) == expected
+    assert float(WordInfoLost()(preds, target)) == expected
