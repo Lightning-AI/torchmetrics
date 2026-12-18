@@ -155,26 +155,26 @@ def _should_skip_tokenizer(tokenizer: _TokenizersLiteral) -> bool:
 
 
 def test_sacre_bleu_empty_references_functional():
-    """Test that sacre_bleu_score skips examples with empty reference lists without raising ValueError."""
+    """Test that sacre_bleu_score handles empty reference lists consistently with empty string references."""
     assert sacre_bleu_score(["a"], [[]]) == tensor(0.0)
     assert sacre_bleu_score(["a", "b"], [[], []]) == tensor(0.0)
     assert sacre_bleu_score(["the cat", "orphan"], [["the cat"], []], n_gram=1) == sacre_bleu_score(
-        ["the cat"], [["the cat"]], n_gram=1
+        ["the cat", "orphan"], [["the cat"], [""]], n_gram=1
     )
-    base = sacre_bleu_score(["a b c d"], [["a b c d e f g h i j"]])
     mixed = sacre_bleu_score(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], []])
-    assert mixed == base
+    expected = sacre_bleu_score(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], [""]])
+    assert mixed == expected
 
 
 def test_sacre_bleu_empty_references_class():
-    """Test that SacreBLEUScore skips examples with empty reference lists across updates."""
+    """Test that SacreBLEUScore handles empty reference lists consistently with empty string references."""
     assert SacreBLEUScore()(["a"], [[]]) == tensor(0.0)
     assert SacreBLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], []]) == SacreBLEUScore(n_gram=1)(
-        ["the cat"], [["the cat"]]
+        ["the cat", "orphan"], [["the cat"], [""]]
     )
 
-    base = SacreBLEUScore()(["a b c d"], [["a b c d e f g h i j"]])
+    expected = SacreBLEUScore()(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], [""]])
     metric = SacreBLEUScore()
     metric.update(["a b c d"], [["a b c d e f g h i j"]])
     metric.update(["u v w x y z"], [[]])
-    assert metric.compute() == base
+    assert metric.compute() == expected
