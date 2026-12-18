@@ -152,3 +152,29 @@ def test_equivalence_of_available_tokenizers_and_annotation():
 
 def _should_skip_tokenizer(tokenizer: _TokenizersLiteral) -> bool:
     return tokenizer == "ko-mecab" and not RequirementCache("mecab-ko")
+
+
+def test_sacre_bleu_empty_references_functional():
+    """Test that sacre_bleu_score handles empty reference lists consistently with empty string references."""
+    assert sacre_bleu_score(["a"], [[]]) == tensor(0.0)
+    assert sacre_bleu_score(["a", "b"], [[], []]) == tensor(0.0)
+    assert sacre_bleu_score(["the cat", "orphan"], [["the cat"], []], n_gram=1) == sacre_bleu_score(
+        ["the cat", "orphan"], [["the cat"], [""]], n_gram=1
+    )
+    mixed = sacre_bleu_score(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], []])
+    expected = sacre_bleu_score(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], [""]])
+    assert mixed == expected
+
+
+def test_sacre_bleu_empty_references_class():
+    """Test that SacreBLEUScore handles empty reference lists consistently with empty string references."""
+    assert SacreBLEUScore()(["a"], [[]]) == tensor(0.0)
+    assert SacreBLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], []]) == SacreBLEUScore(n_gram=1)(
+        ["the cat", "orphan"], [["the cat"], [""]]
+    )
+
+    expected = SacreBLEUScore()(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], [""]])
+    metric = SacreBLEUScore()
+    metric.update(["a b c d"], [["a b c d e f g h i j"]])
+    metric.update(["u v w x y z"], [[]])
+    assert metric.compute() == expected

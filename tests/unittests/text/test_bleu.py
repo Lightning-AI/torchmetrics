@@ -141,3 +141,29 @@ def test_no_and_uniform_weights_class():
     no_weights_score = no_weights_bleu(preds, targets)
     uniform_weights_score = uniform_weights_bleu(preds, targets)
     assert no_weights_score == uniform_weights_score
+
+
+def test_bleu_empty_references_functional():
+    """Test that bleu_score handles empty reference lists consistently with empty string references."""
+    assert bleu_score(["a"], [[]]) == tensor(0.0)
+    assert bleu_score(["a", "b"], [[], []]) == tensor(0.0)
+    assert bleu_score(["the cat", "orphan"], [["the cat"], []], n_gram=1) == bleu_score(
+        ["the cat", "orphan"], [["the cat"], [""]], n_gram=1
+    )
+    mixed = bleu_score(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], []])
+    expected = bleu_score(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], [""]])
+    assert mixed == expected
+
+
+def test_bleu_empty_references_class():
+    """Test that BLEUScore handles empty reference lists consistently with empty string references."""
+    assert BLEUScore()(["a"], [[]]) == tensor(0.0)
+    assert BLEUScore(n_gram=1)(["the cat", "orphan"], [["the cat"], []]) == BLEUScore(n_gram=1)(
+        ["the cat", "orphan"], [["the cat"], [""]]
+    )
+
+    expected = BLEUScore()(["a b c d", "u v w x y z"], [["a b c d e f g h i j"], [""]])
+    metric = BLEUScore()
+    metric.update(["a b c d"], [["a b c d e f g h i j"]])
+    metric.update(["u v w x y z"], [[]])
+    assert metric.compute() == expected
