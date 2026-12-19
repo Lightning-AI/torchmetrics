@@ -84,8 +84,8 @@ pesq_metric = PerceptualEvaluationSpeechQuality(fs=sample_rate, mode="wb")
 # The PESQ scores give us a numerical evaluation of how well the enhanced speech
 # compares to the clean speech. Higher scores indicate better quality.
 
-pesq_noisy = pesq_metric(clean_waveform, noisy_waveform)
-pesq_enhanced = pesq_metric(clean_waveform, enhanced_waveform)
+pesq_noisy = pesq_metric(preds=noisy_waveform, target=clean_waveform)
+pesq_enhanced = pesq_metric(preds=enhanced_waveform, target=clean_waveform)
 
 print(f"PESQ Score for Noisy Audio: {pesq_noisy.item():.4f}")
 print(f"PESQ Score for Enhanced Audio: {pesq_enhanced.item():.4f}")
