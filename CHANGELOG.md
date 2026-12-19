@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 - Fixed `Metric` ignoring an active `torch.device` context manager on torch 2.3-2.7 ([#3448](https://github.com/Lightning-AI/torchmetrics/pull/3448))
+- Fixed `Metric.forward` dropping the previously accumulated state when the batch computation raises ([#3497](https://github.com/Lightning-AI/torchmetrics/pull/3497))
 
 - Fixed `Metric.compute` returning a stale cached value after `merge_state` ([#3600](https://github.com/Lightning-AI/torchmetrics/pull/3600))
 
