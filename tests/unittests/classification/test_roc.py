@@ -282,6 +282,30 @@ class TestMulticlassROC(MetricTester):
             )
 
 
+def test_multiclass_average_macro_reaches_full_true_positive_rate():
+    """Regression test: macro-averaged ROC must reach the same (1, 1) endpoint as every per-class curve.
+
+    A class whose per-class curve has a degenerate (zero-width) vertical jump at fpr=1 used to make the shared
+    interpolation points there resolve to the bottom of that jump instead of the top, pulling the macro curve's
+    true positive rate below 1 even though every individual class curve ends at (1, 1). See issue #3775.
+    """
+    preds = torch.tensor([
+        [0.90, 0.05, 0.05],
+        [0.05, 0.90, 0.05],
+        [0.45, 0.54, 0.01],
+    ])
+    target = torch.tensor([0, 1, 2])
+
+    fpr, tpr, _ = multiclass_roc(preds, target, num_classes=3, average=None)
+    for f, t in zip(fpr, tpr):
+        assert torch.isclose(f[-1], torch.tensor(1.0))
+        assert torch.isclose(t[-1], torch.tensor(1.0))
+
+    macro_fpr, macro_tpr, _ = multiclass_roc(preds, target, num_classes=3, average="macro")
+    assert torch.isclose(macro_fpr[-1], torch.tensor(1.0))
+    assert torch.isclose(macro_tpr[-1], torch.tensor(1.0))
+
+
 def _reference_sklearn_roc_multilabel(preds, target, ignore_index=None):
     fpr, tpr, thresholds = [], [], []
     for i in range(NUM_CLASSES):
