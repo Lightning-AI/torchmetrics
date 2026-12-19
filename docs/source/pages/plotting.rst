@@ -23,21 +23,18 @@ that all modular metrics implement. This method provides a consistent interface 
 .. code-block:: python
 
     metric = AnyMetricYouLike()
-    for _ in range(num_updates):
+    for i in range(num_updates):
         metric.update(preds[i], target[i])
     fig, ax = metric.plot()
 
-``.plot`` will always return two objects: ``fig`` is an instance of :class:`~matplotlib.figure.Figure` which contains
-figure level attributes and `ax` is an instance of :class:`~matplotlib.axes.Axes` that contains all the elements of the
-plot. These two objects allow to change attributes of the plot after it is created. For example, if you want to make
-the fontsize of the x-axis a bit bigger and give the figure a nice title and finally save it on the above example, it
-could be do like this:
+In this example, ``metric.plot()`` returns a :class:`~matplotlib.figure.Figure` and a :class:`~matplotlib.axes.Axes`.
+You can use them to increase the tick label size, add a figure title and save the plot:
 
 .. code-block:: python
 
-    ax.set_fontsize(fs=20)
-    fig.set_title("This is a nice plot")
-    fig.savefig("my_awesome_plot.png")
+    ax.tick_params(labelsize=20)
+    fig.suptitle("This is a nice plot")
+    fig.savefig("my_awesome_plot.png", bbox_inches="tight")
 
 If you want to include a Torchmetrics plot in a bigger figure that has subfigures and subaxes, all ``.plot`` methods
 support an optional `ax` argument where you can pass in the subaxes you want the plot to be inserted into:
@@ -48,7 +45,7 @@ support an optional `ax` argument where you can pass in the subaxes you want the
     fig, ax = plt.subplots(nrows=1, ncols=2)
     metric1 = Metric1()
     metric2 = Metric2()
-    for _ in range(num_updates):
+    for i in range(num_updates):
         metric1.update(preds[i], target[i])
         metric2.update(preds[i], target[i])
     metric1.plot(ax=ax[0])
@@ -116,7 +113,7 @@ However, you would still need to initialize the corresponding metric class to ge
 
     plot_class = torchmetrics.Accuracy(task="multiclass", num_classes=3)
     value = torchmetrics.functional.accuracy(
-        torch.randint(3, (10,)), torch.randint(3, (10,)), num_classes=3
+        torch.randint(3, (10,)), torch.randint(3, (10,)), task="multiclass", num_classes=3
     )
     fig, ax = plot_class.plot(value)
 
