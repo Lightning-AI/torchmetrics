@@ -228,18 +228,25 @@ def test_interp():
 
 
 def test_interp_zero_width_segment():
-    """A zero-width (vertical jump) segment in `xp` must resolve to its upper endpoint, not its lower one.
+    """A zero-width (vertical jump) segment in `xp` can resolve to either endpoint, chosen via `zero_width_tie_break`.
 
     Regression test for https://github.com/Lightning-AI/torchmetrics/issues/3775: a degenerate ROC operating
     point produces a duplicated `xp` value, and `_safe_divide` maps that segment's undefined slope to 0, which
-    used to make any `x` landing exactly on it resolve to the segment's lower (pre-jump) value instead of the
-    upper (post-jump) one.
+    makes any `x` landing exactly on it resolve to the segment's lower (pre-jump) value by default. Passing
+    `zero_width_tie_break="high"` resolves it to the upper (post-jump) value instead, which is what a genuinely
+    increasing `xp` (such as ROC's fpr) wants. The default is left unchanged for callers whose `xp` is not
+    monotonic (such as precision in `multiclass_precision_recall_curve`'s macro average), where neither
+    endpoint is reliably "more correct" (see the discussion on #3777).
     """
     xp = torch.tensor([0.0, 1.0, 1.0])
     fp = torch.tensor([0.0, 0.0, 1.0])
-    assert torch.allclose(interp(torch.tensor([1.0]), xp, fp), torch.tensor([1.0]))
+    assert torch.allclose(interp(torch.tensor([1.0]), xp, fp), torch.tensor([0.0]))
+    assert torch.allclose(interp(torch.tensor([1.0]), xp, fp, zero_width_tie_break="high"), torch.tensor([1.0]))
 
-    # non-degenerate segments are unaffected
+    # non-degenerate segments are unaffected by the tie-break choice
     xp2 = torch.tensor([0.0, 0.5, 1.0])
     fp2 = torch.tensor([0.0, 0.5, 1.0])
     assert torch.allclose(interp(torch.tensor([0.25, 0.75]), xp2, fp2), torch.tensor([0.25, 0.75]))
+    assert torch.allclose(
+        interp(torch.tensor([0.25, 0.75]), xp2, fp2, zero_width_tie_break="high"), torch.tensor([0.25, 0.75])
+    )
