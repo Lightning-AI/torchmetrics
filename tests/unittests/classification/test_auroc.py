@@ -12,7 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import importlib
 from functools import partial
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -151,6 +153,37 @@ def test_binary_auroc_binned_batch_size_invariance(dtype):
             metric.update(preds[i : i + batch_size], target[i : i + batch_size])
         results.append(metric.compute())
 
+    torch.testing.assert_close(results[0], results[1])
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_multiclass_auroc_binned_batch_size_invariance(dtype):
+    """Test that binned multiclass AUROC is independent of update batch size.
+
+    A single large update takes the memory-efficient loop implementation, while the smaller updates take the vectorized
+    one. Both must give the same result for low-precision predictions and higher-precision thresholds.
+
+    """
+    num_classes, repeats = 3, 40000
+    # every sample has a score of exactly 0.5 for its true class and 0.25 otherwise, so no score reaches 0.5001
+    preds = (torch.eye(num_classes) * 0.25 + 0.25).to(dtype).repeat(repeats, 1)
+    target = torch.arange(num_classes).repeat(repeats)
+    thresholds = torch.tensor([0.0, 0.5001, 1.0], dtype=torch.float32)
+
+    # the package exports a function with the same name as the module, so import the module explicitly
+    prc_module = importlib.import_module("torchmetrics.functional.classification.precision_recall_curve")
+    loop_name = "_multiclass_precision_recall_curve_update_loop"
+    results, loop_calls = [], []
+    for batch_size in [len(preds), len(preds) // 2]:
+        metric = MulticlassAUROC(num_classes=num_classes, thresholds=thresholds)
+        with mock.patch.object(prc_module, loop_name, wraps=getattr(prc_module, loop_name)) as loop:
+            for i in range(0, len(preds), batch_size):
+                metric.update(preds[i : i + batch_size], target[i : i + batch_size])
+            loop_calls.append(loop.call_count)
+        results.append(metric.compute())
+
+    # make sure the test exercises the loop for the large batch and the vectorized implementation for the small ones
+    assert loop_calls == [1, 0]
     torch.testing.assert_close(results[0], results[1])
 
 

@@ -562,6 +562,10 @@ def _multiclass_precision_recall_curve_update_loop(
     len_t = len(thresholds)
     target_t = torch.nn.functional.one_hot(target, num_classes=num_classes)
     confmat = thresholds.new_empty((len_t, num_classes, 2, 2), dtype=torch.int64)
+
+    # Convert predictions once to preserve threshold precision
+    preds = preds.to(torch.promote_types(preds.dtype, thresholds.dtype))
+
     # Iterate one threshold at a time to conserve memory
     for i in range(len_t):
         preds_t = preds >= thresholds[i]
