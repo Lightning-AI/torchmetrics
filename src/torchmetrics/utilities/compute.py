@@ -165,7 +165,7 @@ def auc(x: Tensor, y: Tensor, reorder: bool = False) -> Tensor:
     return _auc_compute(x, y, reorder=reorder)
 
 
-def interp(x: Tensor, xp: Tensor, fp: Tensor) -> Tensor:
+def interp(x: Tensor, xp: Tensor, fp: Tensor, zero_width_tie_break: Literal["low", "high"] = "low") -> Tensor:
     """One-dimensional linear interpolation for monotonically increasing sample points.
 
     Returns the one-dimensional piecewise linear interpolation to a function with
@@ -177,6 +177,16 @@ def interp(x: Tensor, xp: Tensor, fp: Tensor) -> Tensor:
         x: the :math:`x`-coordinates at which to evaluate the interpolated values.
         xp: the :math:`x`-coordinates of the data points, must be increasing.
         fp: the :math:`y`-coordinates of the data points, same length as `xp`.
+        zero_width_tie_break: how to resolve a zero-width segment, i.e. two consecutive
+            ``xp`` values that are equal (a vertical jump, such as a degenerate ROC
+            operating point). ``"low"`` (the default) keeps this function's original
+            behavior: an ``x`` that exactly matches the duplicated value resolves to the
+            segment's lower endpoint. ``"high"`` resolves it to the segment's upper
+            endpoint instead, i.e. the value the jump arrives at. Only meaningful when
+            ``xp`` is genuinely increasing (ties aside); with a non-monotonic ``xp`` (for
+            example precision as a function of threshold), neither choice is reliably
+            correct, so callers in that situation should leave this at its default
+            rather than opt into ``"high"``.
 
     Returns:
         the interpolated values, same size as `x`.
@@ -190,14 +200,17 @@ def interp(x: Tensor, xp: Tensor, fp: Tensor) -> Tensor:
 
     """
     widths = xp[1:] - xp[:-1]
-    zero_width = widths == 0
     m = _safe_divide(fp[1:] - fp[:-1], widths)
-    # A zero-width segment is a vertical jump (duplicate x values, e.g. a degenerate
-    # ROC operating point). Its true slope is undefined, and `_safe_divide` maps it to
-    # 0, which would otherwise pull any x landing on it down to the segment's lower
-    # endpoint. Use the segment's upper endpoint there instead, so an x that exactly
-    # matches the duplicated value resolves to the value it jumps to.
-    b = torch.where(zero_width, fp[1:], fp[:-1] - (m * xp[:-1]))
+    if zero_width_tie_break == "high":
+        # A zero-width segment is a vertical jump (duplicate x values, e.g. a degenerate
+        # ROC operating point). Its true slope is undefined, and `_safe_divide` maps it to
+        # 0, which would otherwise pull any x landing on it down to the segment's lower
+        # endpoint. Use the segment's upper endpoint there instead, so an x that exactly
+        # matches the duplicated value resolves to the value it jumps to.
+        zero_width = widths == 0
+        b = torch.where(zero_width, fp[1:], fp[:-1] - (m * xp[:-1]))
+    else:
+        b = fp[:-1] - (m * xp[:-1])
 
     indices = torch.sum(torch.ge(x[:, None], xp[None, :]), 1) - 1
     indices = torch.clamp(indices, 0, len(m) - 1)
