@@ -25,7 +25,7 @@ target_text = "The quick brown fox jumps over the lazy dog."
 # %%
 # Generate a sample text using the GPT-2 model
 
-sample_text = pipe(prompt, max_length=20, do_sample=True, temperature=0.1, pad_token_id=tokenizer.eos_token_id)[0][
+sample_text = pipe(prompt, max_new_tokens=16, do_sample=True, temperature=0.1, pad_token_id=tokenizer.eos_token_id)[0][
     "generated_text"
 ]
 print(sample_text)
@@ -46,17 +46,23 @@ token_rouge(preds=[sample_text], target=[target_text])
 
 import matplotlib.pyplot as plt  # noqa: E402
 
-temperatures = [x * 0.1 for x in range(1, 10)]  # Generate temperature values from 0 to 1 with a step of 0.1
+temperatures = [x * 0.1 for x in range(1, 10)]
 n_samples = 100  # Note that a real benchmark typically requires more data
 
 average_scores = []
 
 for temperature in temperatures:
-    sample_text = pipe(
-        prompt, max_length=20, do_sample=True, temperature=temperature, pad_token_id=tokenizer.eos_token_id
-    )[0]["generated_text"]
-    scores = [rouge(preds=[sample_text], target=[target_text])["rouge1_fmeasure"] for _ in range(n_samples)]
-    average_scores.append(sum(scores) / n_samples)
+    outputs = pipe(
+        prompt,
+        max_new_tokens=16,
+        do_sample=True,
+        temperature=temperature,
+        num_return_sequences=n_samples,
+        pad_token_id=tokenizer.eos_token_id,
+    )
+    samples = [output["generated_text"] for output in outputs]
+    scores = rouge(preds=samples, target=[target_text] * n_samples)
+    average_scores.append(scores["rouge1_fmeasure"])
 
 # Plot the average ROUGE score for each temperature
 plt.plot(temperatures, average_scores)
