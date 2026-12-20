@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import math
+
 import numpy as np
 import pytest
 import torch
@@ -92,6 +94,13 @@ def test_entropy(labels):
         assert np.allclose(calculate_entropy(x).numpy(), sklearn_entropy(x))
 
 
+def test_entropy_single_cluster():
+    """Single-cluster inputs should short-circuit to positive zero entropy."""
+    res = calculate_entropy(torch.tensor([5, 5, 5, 5]))
+    assert res.item() == 0.0
+    assert math.copysign(1.0, res.item()) == 1.0
+
+
 @pytest.mark.parametrize("labels", [torch.rand(NUM_BATCHES, 2) + 1e-8])
 @pytest.mark.parametrize("p", ["min", "geometric", "arithmetic", "max"])
 def test_generalized_mean(labels, p):
@@ -99,6 +108,23 @@ def test_generalized_mean(labels, p):
     for x in labels:
         print(x)
         assert np.allclose(calculate_generalized_mean(x, p), sklearn_generalized_average(x[0], x[1], average_method=p))
+
+
+def test_generalized_mean_integer_and_edge_cases():
+    """Check integer tensors, p=0 (geometric limit), negative powers, and tolerance-clamped zeros."""
+    x_int = torch.tensor([1, 3, 2, 2, 1])
+    assert torch.allclose(calculate_generalized_mean(x_int, "arithmetic"), torch.tensor(1.8))
+    assert torch.allclose(calculate_generalized_mean(x_int, 2), torch.tensor((19 / 5) ** 0.5))
+    assert torch.allclose(calculate_generalized_mean(x_int, -1), torch.tensor(5.0 / (1 + 1 / 3 + 0.5 + 0.5 + 1)))
+    assert torch.allclose(calculate_generalized_mean(x_int, 0), calculate_generalized_mean(x_int, "geometric"))
+
+    # Tiny negative value within is_nonnegative's tolerance should not produce NaN in geometric mean
+    x_tol = torch.tensor([-1e-6, 2.0])
+    assert calculate_generalized_mean(x_tol, "geometric").item() == 0.0
+    assert calculate_generalized_mean(x_tol, -1).item() == 0.0
+
+    with pytest.raises(ValueError, match="arithmetic"):
+        calculate_generalized_mean(x_int, "invalid")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(

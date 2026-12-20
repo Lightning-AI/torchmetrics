@@ -68,7 +68,7 @@ def calculate_entropy(x: Tensor) -> Tensor:
     p = torch.bincount(torch.unique(x, return_inverse=True)[1])
     p = p[p > 0]
 
-    if p.size() == 1:
+    if p.numel() == 1:
         return tensor(0.0, device=x.device)
 
     n = p.sum()
@@ -101,19 +101,20 @@ def calculate_generalized_mean(x: Tensor, p: Union[int, Literal["min", "geometri
     if torch.is_complex(x) or not is_nonnegative(x):
         raise ValueError("`x` must contain positive real numbers")
 
+    if p == "min":
+        return x.min()
+    if p == "max":
+        return x.max()
+
+    x_float = (x if x.is_floating_point() else x.float()).clamp(min=0)
+    if p == "geometric" or (not isinstance(p, bool) and p == 0):
+        return torch.exp(torch.mean(x_float.log()))
+    if p == "arithmetic":
+        return x_float.mean()
     if isinstance(p, str):
-        if p == "min":
-            return x.min()
-        if p == "geometric":
-            return torch.exp(torch.mean(x.log()))
-        if p == "arithmetic":
-            return x.mean()
-        if p == "max":
-            return x.max()
+        raise ValueError("'method' must be 'min', 'geometric', 'arithmetic', or 'max'")
 
-        raise ValueError("'method' must be 'min', 'geometric', 'arirthmetic', or 'max'")
-
-    return torch.mean(torch.pow(x, p)) ** (1.0 / p)
+    return torch.mean(torch.pow(x_float, p)) ** (1.0 / p)
 
 
 def calculate_contingency_matrix(
