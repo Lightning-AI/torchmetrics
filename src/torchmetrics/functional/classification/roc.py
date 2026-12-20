@@ -217,7 +217,10 @@ def _multiclass_roc_compute(
         mean_tpr = torch.zeros_like(mean_fpr)
         for i in range(num_classes):
             mean_tpr += interp(
-                mean_fpr, fpr[i] if tensor_state else fpr_list[i], tpr[i] if tensor_state else tpr_list[i]
+                mean_fpr,
+                fpr[i] if tensor_state else fpr_list[i],
+                tpr[i] if tensor_state else tpr_list[i],
+                zero_width_tie_break="high",
             )
         mean_tpr /= num_classes
         return mean_fpr, mean_tpr, thres
