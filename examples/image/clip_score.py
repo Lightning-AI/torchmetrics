@@ -89,10 +89,12 @@ def update(num: int) -> tuple:
     fig.suptitle(f"Model: {model.split('/')[-1]}", fontsize=16, fontweight="bold")
 
     # Update image
+    ax_img.clear()
     ax_img.imshow(images[image])
     ax_img.axis("off")
 
     # Update table
+    ax_table.clear()
     table = Table(ax_table, bbox=[0, 0, 1, 1])
     header1 = table.add_cell(0, 0, text="Caption", width=3, height=1)
     header2 = table.add_cell(0, 1, text="Score", width=1, height=1)
