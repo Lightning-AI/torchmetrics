@@ -74,7 +74,15 @@ def _sam_compute(
     dot_product = (preds * target).sum(dim=1)
     preds_norm = preds.norm(dim=1)
     target_norm = target.norm(dim=1)
-    sam_score = torch.clamp(dot_product / (preds_norm * target_norm), -1, 1).acos()
+    cosine = torch.clamp(dot_product / (preds_norm * target_norm), -1, 1)
+    if cosine.requires_grad:
+        # Avoid differentiating acos at ±1 while keeping the exact endpoint angles.
+        endpoint = cosine.abs() == 1
+        safe_cosine = cosine.masked_fill(endpoint, 0)
+        endpoint_angle = (1 - cosine.detach()) * (torch.pi / 2)
+        sam_score = torch.where(endpoint, endpoint_angle, safe_cosine.acos())
+    else:
+        sam_score = cosine.acos()
     return reduce(sam_score, reduction)
 
 
@@ -84,6 +92,8 @@ def spectral_angle_mapper(
     reduction: Literal["elementwise_mean", "sum", "none", None] = "elementwise_mean",
 ) -> Tensor:
     """Universal Spectral Angle Mapper.
+
+    Gradients are zero at cosine similarities of ±1, where the derivative of arccosine is undefined.
 
     Args:
         preds: estimated image
