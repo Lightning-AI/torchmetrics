@@ -34,6 +34,8 @@ class SpectralAngleMapper(Metric):
     It works by calculating the angle between the spectra, where small angles between indicate high similarity and
     high angles indicate low similarity.
 
+    Gradients are zero at cosine similarities of ±1, where the derivative of arccosine is undefined.
+
     As input to ``forward`` and ``update`` the metric accepts the following input
 
     - ``preds`` (:class:`~torch.Tensor`): Predictions from model of shape ``(N,C,H,W)``

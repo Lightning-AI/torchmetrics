@@ -99,6 +99,28 @@ class TestSpectralAngleMapper(MetricTester):
         self.run_precision_test_gpu(preds, target, SpectralAngleMapper, spectral_angle_mapper)
 
 
+@pytest.mark.parametrize("use_class", [False, True])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_sam_gradients_at_parallel_and_antiparallel_pixels(use_class, dtype):
+    """Exact angles preserve their forward values and yield finite gradients."""
+    preds = torch.tensor([[[[1, -1, 1]], [[0, 0, 1]]]], dtype=dtype, requires_grad=True)
+    target = torch.tensor([[[[1, 1, 1]], [[0, 0, 0]]]], dtype=dtype, requires_grad=True)
+    metric = (
+        SpectralAngleMapper(reduction="sum").set_dtype(dtype)
+        if use_class
+        else partial(spectral_angle_mapper, reduction="sum")
+    )
+
+    score = metric(preds, target)
+    torch.testing.assert_close(score, preds.new_tensor(5 * torch.pi / 4))
+    pred_grad, target_grad = torch.autograd.grad(score, (preds, target))
+
+    torch.testing.assert_close(pred_grad[..., :2], torch.zeros_like(pred_grad[..., :2]))
+    torch.testing.assert_close(target_grad[..., :2], torch.zeros_like(target_grad[..., :2]))
+    torch.testing.assert_close(pred_grad[..., 2], preds.new_tensor([[[-0.5], [0.5]]]))
+    torch.testing.assert_close(target_grad[..., 2], target.new_tensor([[[0.0], [-1.0]]]))
+
+
 def test_error_on_different_shape(metric_class=SpectralAngleMapper):
     """Test that error is raised if preds and target have different shape."""
     metric = metric_class()
