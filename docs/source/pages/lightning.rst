@@ -1,6 +1,7 @@
 .. testsetup:: *
 
     import torch
+    import torchmetrics
     from torch.nn import Module
     from lightning.pytorch import LightningModule
     from lightning.pytorch.utilities import rank_zero_only
@@ -80,7 +81,7 @@ method, Lightning will log the metric based on the ``on_step`` and ``on_epoch`` 
     class MyModule(LightningModule):
 
         def __init__(self, num_classes):
-            ...
+            super().__init__()
             self.train_acc = torchmetrics.classification.Accuracy(task="multiclass", num_classes=num_classes)
             self.valid_acc = torchmetrics.classification.Accuracy(task="multiclass", num_classes=num_classes)
 
@@ -92,6 +93,7 @@ method, Lightning will log the metric based on the ``on_step`` and ``on_epoch`` 
             self.log('train_acc', self.train_acc, on_step=True, on_epoch=False)
 
         def validation_step(self, batch, batch_idx):
+            x, y = batch
             logits = self(x)
             ...
             self.valid_acc(logits, y)
@@ -105,7 +107,7 @@ also manually log the output of the metrics.
     class MyModule(LightningModule):
 
         def __init__(self, num_classes):
-            ...
+            super().__init__()
             self.train_acc = torchmetrics.classification.Accuracy(task="multiclass", num_classes=num_classes)
             self.valid_acc = torchmetrics.classification.Accuracy(task="multiclass", num_classes=num_classes)
 
@@ -120,11 +122,12 @@ also manually log the output of the metrics.
             self.train_acc.reset()
 
         def validation_step(self, batch, batch_idx):
+            x, y = batch
             logits = self(x)
             ...
             self.valid_acc.update(logits, y)
 
-        def on_validation_epoch_end(self, outputs):
+        def on_validation_epoch_end(self):
             self.log('valid_acc_epoch', self.valid_acc.compute())
             self.valid_acc.reset()
 
@@ -144,10 +147,11 @@ Additionally, we highly recommend that the two ways of logging are not mixed as 
         class MyModule(LightningModule):
 
             def __init__(self, num_classes):
-                ...
+                super().__init__()
                 self.valid_acc = torchmetrics.classification.Accuracy(task="multiclass", num_classes=num_classes)
 
             def validation_step(self, batch, batch_idx):
+                x, y = batch
                 logits = self(x)
                 ...
                 self.valid_acc.update(logits, y)
@@ -161,12 +165,12 @@ assuming that all metrics receive the same input.
 
     class MyModule(LightningModule):
 
-        def __init__(self):
-            ...
+        def __init__(self, num_classes):
+            super().__init__()
             self.train_metrics = torchmetrics.MetricCollection(
                 {
                     "accuracy": torchmetrics.classification.Accuracy(task="multiclass", num_classes=num_classes),
-                    "f1": torchmetrics.classification.F1(task="multiclass", num_classes=num_classes),
+                    "f1": torchmetrics.classification.F1Score(task="multiclass", num_classes=num_classes),
                 },
                 prefix="train_",
             )
@@ -183,11 +187,12 @@ assuming that all metrics receive the same input.
             self.train_metrics.reset()
 
         def validation_step(self, batch, batch_idx):
+            x, y = batch
             logits = self(x)
             ...
             self.valid_metrics.update(logits, y)
 
-        def on_validation_epoch_end(self, outputs):
+        def on_validation_epoch_end(self):
             self.log_dict(self.valid_metrics.compute())
             self.valid_metrics.reset()
 
