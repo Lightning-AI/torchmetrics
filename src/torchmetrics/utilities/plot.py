@@ -12,9 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from itertools import product
 from math import ceil, floor, sqrt
-from typing import Any, List, Optional, Union, no_type_check
+from typing import TYPE_CHECKING, Any, List, Optional, Union, no_type_check
 
 import numpy as np
 import torch
@@ -22,35 +23,47 @@ from torch import Tensor
 
 from torchmetrics.utilities.imports import _LATEX_AVAILABLE, _MATPLOTLIB_AVAILABLE, _SCIENCEPLOT_AVAILABLE
 
-if _MATPLOTLIB_AVAILABLE:
+if TYPE_CHECKING:
     import matplotlib
     import matplotlib.axes
+    import matplotlib.colors
     import matplotlib.pyplot as plt
 
     _PLOT_OUT_TYPE = tuple[plt.Figure, Union[matplotlib.axes.Axes, np.ndarray]]
     _AX_TYPE = matplotlib.axes.Axes
     _CMAP_TYPE = Union[matplotlib.colors.Colormap, str]
-
-    style_change = plt.style.context
 else:
-    _PLOT_OUT_TYPE = tuple[object, object]  # type: ignore[misc]
+    _PLOT_OUT_TYPE = tuple[object, object]
     _AX_TYPE = object
-    _CMAP_TYPE = object  # type: ignore[misc]
+    _CMAP_TYPE = object
 
-    from contextlib import contextmanager
 
-    @contextmanager
-    def style_change(*args: Any, **kwargs: Any) -> Generator:
-        """No-ops decorator if matplotlib is not installed."""
+@contextmanager
+def style_change(*args: Any, **kwargs: Any) -> Generator:
+    """Apply matplotlib styles lazily on first use."""
+    if not _MATPLOTLIB_AVAILABLE:
+        yield
+        return
+
+    import matplotlib.pyplot as plt
+
+    if _SCIENCEPLOT_AVAILABLE:
+        import scienceplots  # noqa: F401
+
+    with plt.style.context(*args, **kwargs):
         yield
 
 
-if _SCIENCEPLOT_AVAILABLE:
-    import scienceplots  # noqa: F401
-
-    _style = ["science", "no-latex"]
-
 _style = ["science"] if _SCIENCEPLOT_AVAILABLE and _LATEX_AVAILABLE else ["default"]
+
+
+def _get_ax_type() -> type:
+    """Return `matplotlib.axes.Axes` if matplotlib is available, else `object`."""
+    if _MATPLOTLIB_AVAILABLE:
+        import matplotlib.axes
+
+        return matplotlib.axes.Axes
+    return object
 
 
 def _error_on_missing_matplotlib() -> None:
@@ -93,6 +106,8 @@ def plot_single_or_multi_val(
 
     """
     _error_on_missing_matplotlib()
+    import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots() if ax is None else (None, ax)
     ax.get_xaxis().set_visible(False)
 
@@ -207,7 +222,7 @@ def trim_axs(axs: Union[_AX_TYPE, np.ndarray], nb: int) -> Union[np.ndarray, _AX
     All further Axes are removed from the figure.
 
     """
-    if isinstance(axs, _AX_TYPE):
+    if isinstance(axs, _get_ax_type()):
         return axs
 
     axs = axs.flat  # type: ignore[union-attr]
@@ -248,6 +263,7 @@ def plot_confusion_matrix(
 
     """
     _error_on_missing_matplotlib()
+    import matplotlib.pyplot as plt
 
     if confmat.ndim == 3:  # multilabel
         nb, n_classes = confmat.shape[0], 2
@@ -331,6 +347,8 @@ def plot_curve(
     x, y = curve[:2]
 
     _error_on_missing_matplotlib()
+    import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots() if ax is None else (None, ax)
 
     if isinstance(x, Tensor) and isinstance(y, Tensor) and x.ndim == 1 and y.ndim == 1:

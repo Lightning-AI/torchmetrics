@@ -11,6 +11,10 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 import torch
@@ -28,6 +32,8 @@ from torchmetrics.utilities.data import (
     to_onehot,
 )
 from torchmetrics.utilities.distributed import class_reduce, reduce
+from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
+from torchmetrics.utilities.plot import style_change, trim_axs
 
 
 def test_prints():
@@ -215,3 +221,80 @@ def test_safe_divide():
         assert result.device.type == device, f"Result not on correct device: {result.device}"
         expected_dev = torch.tensor([0.0, 2.0, 1.5], device=device)
         assert torch.allclose(result, expected_dev)
+
+
+def test_import_torchmetrics_does_not_import_matplotlib():
+    """Test that importing torchmetrics does not eagerly import matplotlib or scienceplots."""
+    code = (
+        "import sys\n"
+        "import torch\n"
+        "import torchmetrics\n"
+        "assert 'torchmetrics.utilities.plot' in sys.modules\n"
+        "assert 'matplotlib' not in sys.modules, 'matplotlib was eagerly imported'\n"
+        "assert 'scienceplots' not in sys.modules, 'scienceplots was eagerly imported'\n"
+    )
+    if _MATPLOTLIB_AVAILABLE:
+        code += (
+            "from torchmetrics.utilities.plot import plot_confusion_matrix, plot_curve, plot_single_or_multi_val\n"
+            "fig1, _ = plot_single_or_multi_val(torch.tensor(0.5))\n"
+            "assert 'matplotlib.pyplot' in sys.modules\n"
+            "fig2, _ = plot_confusion_matrix(torch.tensor([[2, 1], [0, 3]]))\n"
+            "fig3, _ = plot_curve((torch.tensor([0.0, 1.0]), torch.tensor([0.0, 1.0]), torch.tensor([1.0, 0.0])))\n"
+            "import matplotlib.pyplot as plt\n"
+            "for fig in (fig1, fig2, fig3):\n"
+            "    plt.close(fig)\n"
+        )
+    env = {**os.environ, "MPLBACKEND": "Agg"}
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, check=False)  # noqa: S603
+    assert result.returncode == 0, f"Subprocess failed:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+
+
+@pytest.mark.skipif(not _MATPLOTLIB_AVAILABLE, reason="matplotlib not available")
+def test_trim_axs():
+    """Test that trim_axs trims extra axes from arrays and keeps single Axes intact."""
+    import matplotlib.pyplot as plt
+
+    fig, axs = plt.subplots(2, 2)
+    trimmed = trim_axs(axs, 3)
+    assert len(trimmed) == 3
+    assert len(fig.axes) == 3
+    plt.close(fig)
+
+    fig_single, ax_single = plt.subplots(1, 1)
+    assert trim_axs(ax_single, 1) is ax_single
+    plt.close(fig_single)
+
+
+@pytest.mark.skipif(not _MATPLOTLIB_AVAILABLE, reason="matplotlib not available")
+def test_style_change_reusable():
+    """Test that style_change works both as a reusable decorator and as a context manager."""
+    import matplotlib.pyplot as plt
+
+    original_linewidth = plt.rcParams["lines.linewidth"]
+
+    @style_change({"lines.linewidth": 4.25})
+    def _get_linewidth():
+        return plt.rcParams["lines.linewidth"]
+
+    assert _get_linewidth() == 4.25
+    assert plt.rcParams["lines.linewidth"] == original_linewidth
+    assert _get_linewidth() == 4.25
+    assert plt.rcParams["lines.linewidth"] == original_linewidth
+
+    with style_change({"lines.linewidth": 3.5}):
+        assert plt.rcParams["lines.linewidth"] == 3.5
+    assert plt.rcParams["lines.linewidth"] == original_linewidth
+
+
+def test_plot_helpers_without_matplotlib(monkeypatch):
+    """Test lazy plot helpers fall back cleanly when matplotlib is unavailable."""
+    import torchmetrics.utilities.plot as plot_mod
+
+    monkeypatch.setattr(plot_mod, "_MATPLOTLIB_AVAILABLE", False)
+    with style_change(["default"]):
+        pass
+    assert plot_mod._get_ax_type() is object
+    sentinel = object()
+    assert trim_axs(sentinel, 1) is sentinel
+    with pytest.raises(ModuleNotFoundError, match="Plot function expects `matplotlib` to be installed"):
+        plot_mod.plot_single_or_multi_val(torch.tensor(0.5))

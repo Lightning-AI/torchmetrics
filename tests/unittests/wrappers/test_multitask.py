@@ -325,3 +325,20 @@ def test_plot():
     fig_axs = metrics.plot(values)
     assert len(fig_axs) == 2  # One for each task
     plt.close()
+
+
+@pytest.mark.skipif(not _MATPLOTLIB_AVAILABLE, reason="matplotlib not available")
+def test_plot_axes_validation():
+    """Test that MultitaskWrapper.plot accepts matplotlib Axes and rejects invalid objects."""
+    import matplotlib.pyplot as plt
+
+    metrics = MultitaskWrapper({"Classification": BinaryAccuracy(), "Regression": MeanSquaredError()})
+    metrics.update(_multitask_preds, _multitask_targets)
+
+    fig, axes = plt.subplots(1, 2)
+    fig_axs = metrics.plot(axes=list(axes))
+    assert len(fig_axs) == 2
+    plt.close(fig)
+
+    with pytest.raises(TypeError, match="Expected each ax in argument `axes` to be a matplotlib axis object"):
+        metrics.plot(axes=["not_an_axis", "also_not"])
