@@ -36,6 +36,7 @@ from torchmetrics.classification import (
 from torchmetrics.regression import PearsonCorrCoef
 from torchmetrics.text import BLEUScore
 from torchmetrics.utilities.checks import _allclose_recursive
+from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from unittests._helpers import seed_all
 from unittests._helpers.testers import DummyMetricDiff, DummyMetricMultiOutputDict, DummyMetricSum
 
@@ -855,3 +856,26 @@ def test_collection_state_being_re_established_after_copy():
     assert not m12._state_is_copy
     assert m12.m1.mean_x.data_ptr() == m12.m2.mean_x.data_ptr(), "States should point to the same location"
     assert m12._equal_metric_states(m12.m1, m12.m2)
+
+
+@pytest.mark.skipif(not _MATPLOTLIB_AVAILABLE, reason="matplotlib not available")
+def test_collection_plot_ax_validation():
+    """Test that MetricCollection.plot validates matplotlib Axes for both together=True and together=False."""
+    import matplotlib.pyplot as plt
+
+    m_collection = MetricCollection({"acc1": BinaryAccuracy(), "acc2": BinaryAccuracy()})
+    m_collection.update(torch.randint(0, 2, size=(10,)), torch.randint(0, 2, size=(10,)))
+
+    fig_single, ax_single = plt.subplots()
+    m_collection.plot(ax=ax_single, together=True)
+    plt.close(fig_single)
+
+    fig_multi, axes = plt.subplots(nrows=len(m_collection), ncols=1)
+    m_collection.plot(ax=axes.tolist(), together=False)
+    plt.close(fig_multi)
+
+    with pytest.raises(ValueError, match="Expected argument `ax` to be a matplotlib axis object.*"):
+        m_collection.plot(ax="not_an_axis", together=True)
+
+    with pytest.raises(ValueError, match="Expected argument `ax` to be a sequence of matplotlib axis objects with.*"):
+        m_collection.plot(ax=["not_an_axis"] * len(m_collection), together=False)

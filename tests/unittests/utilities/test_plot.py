@@ -972,11 +972,18 @@ def test_plot_method_collection(together, num_vals, prefix, postfix):
     # test ax arg
     fig, ax = plt.subplots(nrows=len(m_collection), ncols=1)
     m_collection.plot(ax=ax.tolist())
+    plt.close(fig)
 
     fig, ax = plt.subplots(nrows=len(m_collection) + 1, ncols=1)
     with pytest.raises(ValueError, match="Expected argument `ax` to be a sequence of matplotlib axis objects with.*"):
         m_collection.plot(ax=ax.tolist())
     plt.close(fig)
+
+    with pytest.raises(ValueError, match="Expected argument `ax` to be a matplotlib axis object.*"):
+        m_collection.plot(ax="not_an_axis", together=True)
+
+    with pytest.raises(ValueError, match="Expected argument `ax` to be a sequence of matplotlib axis objects with.*"):
+        m_collection.plot(ax=["not_an_axis"] * len(m_collection), together=False)
 
 
 @pytest.mark.parametrize(
