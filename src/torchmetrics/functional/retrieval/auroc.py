@@ -13,9 +13,9 @@
 # limitations under the License.
 from typing import Optional
 
-from torch import Tensor, tensor
+from torch import Tensor
 
-from torchmetrics.functional.classification.auroc import binary_auroc
+from torchmetrics.functional.retrieval._ties import _expected_auroc_at_k
 from torchmetrics.utilities.checks import _check_retrieval_functional_inputs
 
 
@@ -26,7 +26,8 @@ def retrieval_auroc(
 
     ``preds`` and ``target`` should be of the same shape and live on the same device. If no ``target`` is ``True``,
     ``0`` is returned. ``target`` must be either `bool` or `integers` and ``preds`` must be ``float``,
-    otherwise an error is raised.
+    otherwise an error is raised. When ``top_k`` cuts a group of documents with the same score, the result is the
+    average AUROC over tied rankings.
 
     Args:
         preds: estimated probabilities of each document to be relevant.
@@ -42,9 +43,10 @@ def retrieval_auroc(
             If ``top_k`` is not ``None`` or an integer larger than 0.
 
     Example:
+        >>> import torch
         >>> from torchmetrics.functional.retrieval import retrieval_auroc
-        >>> preds = tensor([0.2, 0.3, 0.5])
-        >>> target = tensor([True, False, True])
+        >>> preds = torch.tensor([0.2, 0.3, 0.5])
+        >>> target = torch.tensor([True, False, True])
         >>> retrieval_auroc(preds, target)
         tensor(0.5000)
 
@@ -55,10 +57,4 @@ def retrieval_auroc(
     if not (isinstance(top_k, int) and top_k > 0):
         raise ValueError("`top_k` has to be a positive integer or None")
 
-    top_k_idx = preds.topk(min(top_k, preds.shape[-1]), sorted=True, dim=-1)[1]
-    target = target[top_k_idx]
-    if (0 not in target) or (1 not in target):
-        return tensor(0.0, device=preds.device, dtype=preds.dtype)
-
-    preds = preds[top_k_idx]
-    return binary_auroc(preds, target.int(), max_fpr=max_fpr)
+    return _expected_auroc_at_k(preds, target, top_k, max_fpr)

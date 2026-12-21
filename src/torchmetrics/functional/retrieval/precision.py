@@ -16,6 +16,7 @@ from typing import Optional
 import torch
 from torch import Tensor, tensor
 
+from torchmetrics.functional.retrieval._ties import _expected_relevant_at_k, _score_tie_groups
 from torchmetrics.utilities.checks import _check_retrieval_functional_inputs
 
 
@@ -27,6 +28,7 @@ def retrieval_precision(preds: Tensor, target: Tensor, top_k: Optional[int] = No
     ``preds`` and ``target`` should be of the same shape and live on the same device. If no ``target`` is ``True``,
     ``0`` is returned. ``target`` must be either `bool` or `integers` and ``preds`` must be ``float``,
     otherwise an error is raised. If you want to measure Precision@K, ``top_k`` must be a positive integer.
+    Documents with the same score are handled by averaging over tied rankings.
 
     Args:
         preds: estimated probabilities of each document to be relevant.
@@ -66,6 +68,5 @@ def retrieval_precision(preds: Tensor, target: Tensor, top_k: Optional[int] = No
         return tensor(0.0, device=preds.device)
 
     target_filtered = torch.where(preds > 0, target, torch.zeros_like(target))
-    relevant = target_filtered[preds.topk(min(top_k, preds.shape[-1]), dim=-1)[1]].sum().float()
-
-    return relevant / top_k
+    _, counts, relevant = _score_tie_groups(preds, target_filtered)
+    return preds.new_tensor(_expected_relevant_at_k(counts, relevant, min(top_k, preds.shape[-1])) / top_k)

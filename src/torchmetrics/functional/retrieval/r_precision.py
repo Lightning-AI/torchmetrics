@@ -11,9 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import torch
 from torch import Tensor, tensor
 
+from torchmetrics.functional.retrieval._ties import _expected_relevant_at_k, _score_tie_groups
 from torchmetrics.utilities.checks import _check_retrieval_functional_inputs
 
 
@@ -26,6 +26,7 @@ def retrieval_r_precision(preds: Tensor, target: Tensor) -> Tensor:
     ``preds`` and ``target`` should be of the same shape and live on the same device. If no ``target`` is ``True``,
     ``0`` is returned. ``target`` must be either `bool` or `integers` and ``preds`` must be ``float``,
     otherwise an error is raised. If you want to measure Precision@K, ``top_k`` must be a positive integer.
+    Documents with the same score are handled by averaging over tied rankings.
 
     Args:
         preds: estimated probabilities of each document to be relevant.
@@ -47,5 +48,5 @@ def retrieval_r_precision(preds: Tensor, target: Tensor) -> Tensor:
     if not relevant_number:
         return tensor(0.0, device=preds.device)
 
-    relevant = target[torch.argsort(preds, dim=-1, descending=True)][:relevant_number].sum().float()
-    return relevant / relevant_number
+    _, counts, relevant = _score_tie_groups(preds, target)
+    return preds.new_tensor(_expected_relevant_at_k(counts, relevant, int(relevant_number)) / float(relevant_number))

@@ -13,9 +13,9 @@
 # limitations under the License.
 from typing import Optional
 
-import torch
 from torch import Tensor, tensor
 
+from torchmetrics.functional.retrieval._ties import _expected_relevant_at_k, _score_tie_groups
 from torchmetrics.utilities.checks import _check_retrieval_functional_inputs
 
 
@@ -27,6 +27,7 @@ def retrieval_fall_out(preds: Tensor, target: Tensor, top_k: Optional[int] = Non
     ``preds`` and ``target`` should be of the same shape and live on the same device. If no ``target`` is ``True``,
     ``0`` is returned. ``target`` must be either `bool` or `integers` and ``preds`` must be ``float``,
     otherwise an error is raised. If you want to measure Fall-out@K, ``top_k`` must be a positive integer.
+    Documents with the same score are handled by averaging over tied rankings.
 
     Args:
         preds: estimated probabilities of each document to be relevant.
@@ -60,5 +61,5 @@ def retrieval_fall_out(preds: Tensor, target: Tensor, top_k: Optional[int] = Non
     if not target.sum():
         return tensor(0.0, device=preds.device)
 
-    relevant = target[torch.argsort(preds, dim=-1, descending=True)][:top_k].sum().float()
-    return relevant / target.sum()
+    _, counts, relevant = _score_tie_groups(preds, target)
+    return preds.new_tensor(_expected_relevant_at_k(counts, relevant, top_k) / float(target.sum()))
