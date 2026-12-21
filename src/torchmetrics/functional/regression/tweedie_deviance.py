@@ -38,8 +38,6 @@ def _tweedie_deviance_score_update(preds: Tensor, targets: Tensor, power: float 
     """
     _check_same_shape(preds, targets)
 
-    zero_tensor = torch.zeros(preds.shape, device=preds.device)
-
     if 0 < power < 1:
         raise ValueError(f"Deviance Score is not defined for power={power}.")
 
@@ -66,15 +64,15 @@ def _tweedie_deviance_score_update(preds: Tensor, targets: Tensor, power: float 
         elif 1 < power < 2:
             if torch.any(preds <= 0) or torch.any(targets < 0):
                 raise ValueError(
-                    f"For power={power}, 'targets' has to be strictly positive and 'preds' cannot be negative."
+                    f"For power={power}, 'preds' has to be strictly positive and 'targets' cannot be negative."
                 )
         else:
             if torch.any(preds <= 0) or torch.any(targets <= 0):
                 raise ValueError(f"For power={power}, both 'preds' and 'targets' have to be strictly positive.")
 
-        term_1 = torch.pow(torch.max(targets, zero_tensor), 2 - power) / ((1 - power) * (2 - power))
-        term_2 = targets * torch.pow(preds, 1 - power) / (1 - power)
-        term_3 = torch.pow(preds, 2 - power) / (2 - power)
+        term_1 = torch.pow(torch.clamp(targets, min=0), float(2 - power)) / ((1 - power) * (2 - power))
+        term_2 = targets * torch.pow(preds, float(1 - power)) / (1 - power)
+        term_3 = torch.pow(preds, float(2 - power)) / (2 - power)
         deviance_score = 2 * (term_1 - term_2 + term_3)
 
     sum_deviance_score = torch.sum(deviance_score)

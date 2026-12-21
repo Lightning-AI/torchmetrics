@@ -141,6 +141,17 @@ def test_error_on_invalid_inputs(metric_class=TweedieDevianceScore):
     ):
         metric(torch.rand(3), torch.tensor([-1.0, 2.0, 3.0]))
 
+    metric = metric_class(power=1.5)
+    with pytest.raises(
+        ValueError, match=r"For power=1\.5, 'preds' has to be strictly positive and 'targets' cannot be negative\."
+    ):
+        metric(torch.tensor([-1.0, 2.0, 3.0]), torch.rand(3))
+
+    with pytest.raises(
+        ValueError, match=r"For power=1\.5, 'preds' has to be strictly positive and 'targets' cannot be negative\."
+    ):
+        metric(torch.rand(3) + 0.1, torch.tensor([-1.0, 2.0, 3.0]))
+
     metric = metric_class(power=2)
     with pytest.raises(ValueError, match="For power=2, both 'preds' and 'targets' have to be strictly positive."):
         metric(torch.tensor([-1.0, 2.0, 3.0]), torch.rand(3))
@@ -157,3 +168,25 @@ def test_corner_case_for_power_at_1(metric_class=TweedieDevianceScore):
     val = metric(preds, targets)
     assert val != 0.0
     assert not torch.isnan(val)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64])
+@pytest.mark.parametrize("power", [-0.5, 1.5, 3])
+def test_tweedie_deviance_preserves_dtype(dtype: torch.dtype, power: float):
+    """Test that Tweedie deviance score preserves input floating-point dtype across powers."""
+    preds = torch.tensor([1.0, 2.0, 3.0], dtype=dtype)
+    targets = torch.tensor([1.5, 2.5, 3.5], dtype=dtype)
+    res = tweedie_deviance_score(preds, targets, power=power)
+    assert res.dtype == dtype
+
+
+def test_tweedie_deviance_integer_inputs_with_integer_power():
+    """Test that integer inputs with integer power > 2 do not raise negative integer power RuntimeError."""
+    preds = torch.tensor([1, 2, 3], dtype=torch.int64)
+    targets = torch.tensor([2, 3, 4], dtype=torch.int64)
+    expected = tweedie_deviance_score(preds.float(), targets.float(), power=3)
+    res = tweedie_deviance_score(preds, targets, power=3)
+    assert torch.allclose(res, expected)
+
+    metric = TweedieDevianceScore(power=3)
+    assert torch.allclose(metric(preds, targets), expected)
