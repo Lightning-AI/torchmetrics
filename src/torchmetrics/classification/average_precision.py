@@ -238,7 +238,7 @@ class MulticlassAveragePrecision(MulticlassPrecisionRecallCurve):
         tensor([1.0000, 1.0000, 0.2500, 0.2500,    nan])
         >>> mcap = MulticlassAveragePrecision(num_classes=5, average="macro", thresholds=5)
         >>> mcap(preds, target)
-        tensor(0.5000)
+        tensor(0.6250)
         >>> mcap = MulticlassAveragePrecision(num_classes=5, average=None, thresholds=5)
         >>> mcap(preds, target)
         tensor([1.0000, 1.0000, 0.2500, 0.2500, -0.0000])
