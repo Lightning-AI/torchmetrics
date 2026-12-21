@@ -61,6 +61,9 @@ def _reduce_average_precision(
             UserWarning,
         )
     idx = ~torch.isnan(res)
+    if weights is not None:
+        # `weights` counts the positive samples: a class without any has no recall, so it is left out too
+        idx &= weights > 0
     if average == "macro":
         return res[idx].mean()
     if average == "weighted" and weights is not None:
@@ -258,7 +261,7 @@ def multiclass_average_precision(
         >>> multiclass_average_precision(preds, target, num_classes=5, average=None, thresholds=None)
         tensor([1.0000, 1.0000, 0.2500, 0.2500,    nan])
         >>> multiclass_average_precision(preds, target, num_classes=5, average="macro", thresholds=5)
-        tensor(0.5000)
+        tensor(0.6250)
         >>> multiclass_average_precision(preds, target, num_classes=5, average=None, thresholds=5)
         tensor([1.0000, 1.0000, 0.2500, 0.2500, -0.0000])
 

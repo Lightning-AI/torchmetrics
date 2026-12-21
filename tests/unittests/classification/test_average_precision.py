@@ -397,6 +397,19 @@ class TestMultilabelAveragePrecision(MetricTester):
             assert torch.allclose(ap1, ap2)
 
 
+@pytest.mark.parametrize("thresholds", [None, 5])
+def test_macro_average_precision_leaves_out_classes_without_positives(thresholds):
+    """Check that the macro average skips a class absent from the targets instead of counting it as 0."""
+    preds = torch.tensor([[0.7, 0.2, 0.1], [0.2, 0.6, 0.2], [0.6, 0.3, 0.1], [0.1, 0.8, 0.1]])
+    target = torch.tensor([0, 1, 0, 1])  # class 2 does not occur, and the other two are ranked perfectly
+    assert multiclass_average_precision(preds, target, num_classes=3, average="macro", thresholds=thresholds) == 1.0
+    assert MulticlassAveragePrecision(num_classes=3, average="macro", thresholds=thresholds)(preds, target) == 1.0
+
+    target = torch.nn.functional.one_hot(target, num_classes=3)  # label 2 is never positive
+    assert multilabel_average_precision(preds, target, num_labels=3, average="macro", thresholds=thresholds) == 1.0
+    assert MultilabelAveragePrecision(num_labels=3, average="macro", thresholds=thresholds)(preds, target) == 1.0
+
+
 @pytest.mark.parametrize(
     "metric",
     [
