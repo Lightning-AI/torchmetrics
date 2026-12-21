@@ -31,6 +31,12 @@ def _mean_squared_error_update(preds: Tensor, target: Tensor, num_outputs: int) 
 
     """
     _check_same_shape(preds, target)
+    # Half precision can overflow during subtraction, squaring, or summation
+    # even when the final mean is representable (e.g. 65536 unit errors).
+    if preds.dtype in (torch.float16, torch.bfloat16):
+        preds = preds.float()
+    if target.dtype in (torch.float16, torch.bfloat16):
+        target = target.float()
     if num_outputs == 1:
         preds = preds.view(-1)
         target = target.view(-1)
