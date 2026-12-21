@@ -17,6 +17,7 @@ import torch
 from torch import Tensor
 from torch.nn.functional import pad
 
+from torchmetrics.functional.retrieval._ties import _expected_relevant_at_k, _score_tie_groups
 from torchmetrics.utilities.checks import _check_retrieval_functional_inputs
 
 
@@ -36,7 +37,7 @@ def retrieval_precision_recall_curve(
 
     ``preds`` and ``target`` should be of the same shape and live on the same device. If no ``target`` is ``True``,
     ``0`` is returned. ``target`` must be either `bool` or `integers` and ``preds`` must be ``float``,
-    otherwise an error is raised.
+    otherwise an error is raised. Documents with the same score are handled by averaging over tied rankings.
 
     Args:
         preds: estimated probabilities of each document to be relevant.
@@ -90,8 +91,11 @@ def retrieval_precision_recall_curve(
     if not target.sum():
         return torch.zeros(max_k, device=preds.device), torch.zeros(max_k, device=preds.device), topk
 
-    relevant = target[preds.topk(min(max_k, preds.shape[-1]), dim=-1)[1]].float()
-    relevant = torch.cumsum(pad(relevant, (0, max(0, max_k - len(relevant))), "constant", 0.0), dim=0)
+    _, counts, relevant_groups = _score_tie_groups(preds, target)
+    n_docs = preds.shape[-1]
+    relevant = preds.new_tensor([
+        _expected_relevant_at_k(counts, relevant_groups, min(k, n_docs)) for k in range(1, max_k + 1)
+    ])
 
     recall = relevant / target.sum()
     precision = relevant / topk

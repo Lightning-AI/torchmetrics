@@ -14,8 +14,9 @@
 from typing import Optional
 
 import torch
-from torch import Tensor, tensor
+from torch import Tensor
 
+from torchmetrics.functional.retrieval._ties import _expected_reciprocal_rank, _score_tie_groups
 from torchmetrics.utilities.checks import _check_retrieval_functional_inputs
 
 
@@ -24,7 +25,7 @@ def retrieval_reciprocal_rank(preds: Tensor, target: Tensor, top_k: Optional[int
 
     ``preds`` and ``target`` should be of the same shape and live on the same device. If no ``target`` is ``True``,
     0 is returned. ``target`` must be either `bool` or `integers` and ``preds`` must be ``float``,
-    otherwise an error is raised.
+    otherwise an error is raised. Documents with the same score are handled by averaging over tied rankings.
 
     Args:
         preds: estimated probabilities of each document to be relevant.
@@ -53,10 +54,5 @@ def retrieval_reciprocal_rank(preds: Tensor, target: Tensor, top_k: Optional[int
         raise ValueError(f"Argument ``top_k`` has to be a positive integer or None, but got {top_k}.")
 
     target = torch.where(preds > 0, target, torch.zeros_like(target))
-    target = target[preds.topk(min(top_k, preds.shape[-1]), sorted=True, dim=-1)[1]]
-
-    if not target.sum():
-        return tensor(0.0, device=preds.device)
-
-    position = torch.nonzero(target).view(-1)
-    return 1.0 / (position[0] + 1.0)
+    _, counts, relevant = _score_tie_groups(preds, target)
+    return preds.new_tensor(_expected_reciprocal_rank(counts, relevant, min(top_k, preds.shape[-1])))
