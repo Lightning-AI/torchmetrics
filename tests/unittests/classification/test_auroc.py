@@ -137,6 +137,60 @@ class TestBinaryAUROC(MetricTester):
             assert torch.allclose(ap1, ap2)
 
 
+@pytest.mark.parametrize(
+    ("metric_functional", "preds", "target", "kwargs"),
+    [
+        (
+            binary_auroc,
+            torch.tensor([1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0]),
+            torch.tensor([0, 1, 0, 0, 0, 1, 1, 1, 1, 1]),
+            {},
+        ),
+        (
+            multiclass_auroc,
+            torch.tensor([
+                [1.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+            ]),
+            torch.tensor([0, 1, 1, 2, 2, 0, 0]),
+            {"num_classes": 3},
+        ),
+        (
+            multilabel_auroc,
+            torch.tensor([
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 1.0],
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 1.0],
+                [0.0, 1.0, 0.0],
+            ]),
+            torch.tensor([[0, 1, 0], [1, 1, 0], [0, 1, 1], [0, 0, 1], [1, 0, 1], [0, 1, 0]]),
+            {"num_labels": 3},
+        ),
+    ],
+)
+def test_binned_auroc_with_hard_predictions(metric_functional, preds, target, kwargs):
+    """Check that binned AUROC matches the exact computation when scores are hard 0/1 predictions."""
+    exact = metric_functional(preds, target, thresholds=None, **kwargs)
+    binned = metric_functional(preds, target, thresholds=10, **kwargs)
+    assert torch.allclose(exact, binned, atol=1e-6)
+
+
+def test_binned_binary_auroc_with_hard_predictions_stateful():
+    """Check that the stateful binned AUROC metric uses the corrected curve as well."""
+    preds = torch.tensor([1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0])
+    target = torch.tensor([0, 1, 0, 0, 0, 1, 1, 1, 1, 1])
+    exact = BinaryAUROC()(preds, target)
+    binned = BinaryAUROC(thresholds=10)(preds, target)
+    assert torch.allclose(exact, binned, atol=1e-6)
+
+
 def _reference_sklearn_auroc_multiclass(preds, target, average="macro", ignore_index=None):
     preds = np.moveaxis(preds.numpy(), 1, -1).reshape((-1, preds.shape[1]))
     target = target.numpy().flatten()
@@ -408,6 +462,31 @@ def test_corner_case_max_fpr(max_fpr):
     target = torch.tensor([1, 1, 1, 1])
     metric = BinaryAUROC(max_fpr=max_fpr)
     assert metric(preds, target) == 0.0
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="test requires MPS")
+def test_binary_auroc_mps_large_input():
+    """Test that binary AUROC on MPS matches CPU for inputs above 65535 elements, see issue #1727."""
+    generator = torch.Generator().manual_seed(42)
+    preds = torch.rand(2**17, generator=generator)
+    target = torch.randint(0, 2, (2**17,), generator=generator)
+    expected = binary_auroc(preds, target)
+    result = binary_auroc(preds.to("mps"), target.to("mps"))
+    assert torch.allclose(result.cpu(), expected, atol=1e-6)
+
+
+def test_binary_auroc_validates_update_inputs():
+    """Check that `BinaryAUROC` validates the tensors given to `update`, like its functional counterpart."""
+    preds = torch.tensor([0.9, 0.2, 0.8, 0.1])
+    target = torch.tensor([0, 1, 2, 0])  # 2 is not a valid label in a binary task
+
+    with pytest.raises(RuntimeError, match="Detected the following values in `target`"):
+        binary_auroc(preds, target)
+    with pytest.raises(RuntimeError, match="Detected the following values in `target`"):
+        BinaryAUROC().update(preds, target)
+
+    # validation can still be switched off explicitly
+    BinaryAUROC(validate_args=False).update(preds, target)
 
 
 @pytest.mark.parametrize(
