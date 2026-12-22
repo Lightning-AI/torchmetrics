@@ -406,6 +406,68 @@ def test_binary_logauc_validates_inputs_by_default():
     BinaryLogAUC(validate_args=False).update(preds, target)
 
 
+@pytest.mark.parametrize("thresholds", [None, 5])
+@pytest.mark.parametrize("target", [torch.tensor([1, 1]), torch.tensor([0, 0])])
+def test_binary_logauc_missing_class(thresholds, target):
+    """Check that binary LogAUC returns 0 with a warning instead of inf/nan when a class is missing."""
+    preds = torch.tensor([0.1, 0.9])
+
+    with pytest.warns(UserWarning, match="Cannot compute log AUC, returning 0 score"):
+        func_res = binary_logauc(preds, target, thresholds=thresholds)
+    assert torch.isfinite(func_res)
+    assert torch.equal(func_res, torch.tensor(0.0))
+
+    metric = BinaryLogAUC(thresholds=thresholds)
+    with pytest.warns(UserWarning, match="Cannot compute log AUC, returning 0 score"):
+        class_res = metric(preds, target)
+    assert torch.isfinite(class_res)
+    assert torch.equal(class_res, torch.tensor(0.0))
+
+
+@pytest.mark.parametrize("thresholds", [None, 5])
+@pytest.mark.parametrize("average", ["macro", None])
+def test_multiclass_logauc_single_class_target(thresholds, average):
+    """Check that multiclass LogAUC returns finite zeros when only one class is present in target."""
+    preds = torch.tensor([[0.9, 0.1], [0.8, 0.2], [0.7, 0.3]])
+    target = torch.tensor([0, 0, 0])
+    expected = torch.tensor(0.0) if average == "macro" else torch.tensor([0.0, 0.0])
+
+    with pytest.warns(UserWarning, match="Cannot compute log AUC, returning 0 score"):
+        func_res = multiclass_logauc(preds, target, num_classes=2, average=average, thresholds=thresholds)
+    assert torch.isfinite(func_res).all()
+    assert torch.equal(func_res, expected)
+
+    metric = MulticlassLogAUC(num_classes=2, average=average, thresholds=thresholds)
+    with pytest.warns(UserWarning, match="Cannot compute log AUC, returning 0 score"):
+        class_res = metric(preds, target)
+    assert torch.isfinite(class_res).all()
+    assert torch.equal(class_res, expected)
+
+
+@pytest.mark.parametrize("thresholds", [None, 5])
+def test_multilabel_logauc_no_negative_samples(thresholds):
+    """Check that multilabel LogAUC returns finite scores when a label has no negative samples."""
+    preds = torch.tensor([[0.9, 0.9], [0.8, 0.1], [0.7, 0.1]])
+    target = torch.tensor([[1, 1], [1, 0], [1, 0]])
+
+    with pytest.warns(UserWarning, match="Cannot compute log AUC, returning 0 score"):
+        per_label = multilabel_logauc(preds, target, num_labels=2, average=None, thresholds=thresholds)
+    assert torch.isfinite(per_label).all()
+    assert torch.equal(per_label[0], torch.tensor(0.0))
+    assert torch.allclose(per_label[1], torch.tensor(1.0))
+
+    with pytest.warns(UserWarning, match="Cannot compute log AUC, returning 0 score"):
+        macro_res = multilabel_logauc(preds, target, num_labels=2, average="macro", thresholds=thresholds)
+    assert torch.isfinite(macro_res)
+    assert torch.allclose(macro_res, per_label.mean())
+
+    metric = MultilabelLogAUC(num_labels=2, average="macro", thresholds=thresholds)
+    with pytest.warns(UserWarning, match="Cannot compute log AUC, returning 0 score"):
+        class_res = metric(preds, target)
+    assert torch.isfinite(class_res)
+    assert torch.allclose(class_res, per_label.mean())
+
+
 @pytest.mark.parametrize(
     ("metric", "kwargs"),
     [

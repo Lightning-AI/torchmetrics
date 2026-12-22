@@ -45,6 +45,14 @@ def _binary_logauc_compute(
         )
         return torch.tensor(0.0, device=fpr.device)
 
+    if fpr.sum() == 0 or tpr.sum() == 0:
+        rank_zero_warn(
+            "No positive or negative samples in targets, or all FPR/TPR values are zero."
+            " Cannot compute log AUC, returning 0 score.",
+            UserWarning,
+        )
+        return torch.tensor(0.0, device=fpr.device)
+
     tpr = torch.cat([tpr, interp(fpr_range, fpr, tpr)]).sort().values
     fpr = torch.cat([fpr, fpr_range]).sort().values
 
@@ -112,6 +120,9 @@ def binary_logauc(
       only contain {0,1} values (except if `ignore_index` is specified). The value 1 always encodes the positive class.
 
     Additional dimension ``...`` will be flattened into the batch dimension.
+
+    If ``target`` contains no positive or no negative samples, the log AUC is undefined. A warning is raised and a score
+    of ``0.0`` is returned, matching :func:`~torchmetrics.functional.classification.binary_auroc`.
 
     The implementation both supports calculating the metric in a non-binned but accurate version and a binned version
     that is less accurate but more memory efficient. Setting the `thresholds` argument to `None` will activate the
@@ -210,7 +221,8 @@ def multiclass_logauc(
         average:
             Defines the reduction that is applied over classes. Should be one of the following:
 
-            - ``macro``: Calculate score for each class and average them
+            - ``macro``: Calculate score for each class and average them. A class without positive or negative
+              samples scores ``0.0`` and is included in the average, so it lowers the macro average.
             - ``"none"`` or ``None``: calculates score for each class and applies no reduction
 
         ignore_index:
@@ -281,7 +293,8 @@ def multilabel_logauc(
         average:
             Defines the reduction that is applied over labels. Should be one of the following:
 
-            - ``macro``: Calculate score for each label and average them
+            - ``macro``: Calculate score for each label and average them. A label without positive or negative
+              samples scores ``0.0`` and is included in the average, so it lowers the macro average.
             - ``"none"`` or ``None``: calculates score for each label and applies no reduction
 
         thresholds:
