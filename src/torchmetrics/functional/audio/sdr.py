@@ -187,6 +187,9 @@ def signal_distortion_ratio(
 
     # compute the coherence
     coh = torch.einsum("...l,...l->...", b, sol)
+    # in theory `coh` is at most 1, but for a perfect estimate rounding gives 1 or slightly more, which turns into `inf`
+    # or `nan` below. Clamp to the largest double smaller than 1 to keep the score finite (about 159.5 dB)
+    coh = torch.clamp(coh, max=1 - torch.finfo(coh.dtype).eps / 2)
 
     # transform to decibels
     ratio = coh / (1 - coh)
