@@ -201,7 +201,7 @@ def _prepare_extras(skip_pattern: str = "^_", skip_files: tuple[str] = ("base.tx
         else:
             extras_req[name] = _load_req(file_name=fname)
     # filter the uniques
-    extras_req = {n: list(set(req)) for n, req in extras_req.items()}
+    extras_req = {n: sorted(set(req)) for n, req in extras_req.items()}
     # create an 'all' keyword that install all possible dependencies
     extras_req["all"] = list(chain([pkgs for k, pkgs in extras_req.items() if k not in ("_test", "_tests")]))
     extras_req["dev"] = extras_req["all"] + extras_req["_tests"]
