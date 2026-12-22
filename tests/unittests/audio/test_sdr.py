@@ -22,6 +22,7 @@ from torch import Tensor
 
 from torchmetrics.audio import SignalDistortionRatio
 from torchmetrics.functional import signal_distortion_ratio
+from torchmetrics.functional.audio import permutation_invariant_training, pit_permutate
 from unittests import _Input
 from unittests._helpers import _IS_LIGHTNING_CI, seed_all
 from unittests._helpers.testers import MetricTester
@@ -134,6 +135,31 @@ def test_error_on_different_shape(metric_class=SignalDistortionRatio):
     metric = metric_class()
     with pytest.raises(RuntimeError, match="Predictions and targets are expected to have the same shape"):
         metric(torch.randn(100), torch.randn(50))
+
+
+@pytest.mark.parametrize("scale", [1.0, 0.5])
+def test_perfect_estimate(scale):
+    """Test that estimates equal to the target up to scaling get a high and finite score."""
+    target = torch.randn(20, 2000, generator=torch.Generator().manual_seed(42))
+    preds = scale * target
+    sdr = signal_distortion_ratio(preds, target)
+    assert torch.isfinite(sdr).all()
+    assert (sdr > 100).all()
+
+    # perfect estimates must not turn the average with other samples into `nan` or `inf`
+    metric = SignalDistortionRatio()
+    metric.update(preds, target)
+    metric.update(target.flip(0), target)
+    assert torch.isfinite(metric.compute())
+
+
+def test_perfect_estimate_with_pit():
+    """Test that `permutation_invariant_training` finds the permutation of perfectly separated speakers."""
+    target = torch.randn(2, 3, 2000, generator=torch.Generator().manual_seed(42))
+    preds = target[:, [2, 0, 1]]
+    best_metric, best_perm = permutation_invariant_training(preds, target, signal_distortion_ratio)
+    assert torch.isfinite(best_metric).all()
+    assert torch.equal(pit_permutate(preds, best_perm), target)
 
 
 def test_on_real_audio():
