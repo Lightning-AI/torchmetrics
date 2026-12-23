@@ -21,6 +21,7 @@ import torch
 from torchmetrics import ClasswiseWrapper, Metric, MetricCollection
 from torchmetrics.classification import (
     BinaryAccuracy,
+    BinaryAUROC,
     MulticlassAccuracy,
     MulticlassAUROC,
     MulticlassAveragePrecision,
@@ -33,8 +34,9 @@ from torchmetrics.classification import (
     MultilabelAUROC,
     MultilabelAveragePrecision,
 )
+from torchmetrics.detection import ModifiedPanopticQuality, PanopticQuality
 from torchmetrics.regression import PearsonCorrCoef
-from torchmetrics.text import BLEUScore
+from torchmetrics.text import BLEUScore, MatchErrorRate, SacreBLEUScore, WordErrorRate
 from torchmetrics.utilities.checks import _allclose_recursive
 from unittests._helpers import seed_all
 from unittests._helpers.testers import DummyMetricDiff, DummyMetricMultiOutputDict, DummyMetricSum
@@ -575,6 +577,79 @@ class TestComputeGroups:
 #     time_no_cg = time.time() - start
 
 #     assert time_cg < time_no_cg, "using compute groups were not faster"
+
+
+@pytest.mark.parametrize(
+    ("metrics", "batches"),
+    [
+        (
+            {"t05": BinaryAccuracy(threshold=0.5), "t08": BinaryAccuracy(threshold=0.8)},
+            [
+                (torch.tensor([0.1, 0.9, 0.95, 0.05]), torch.tensor([0, 1, 1, 0])),
+                (torch.tensor([0.6, 0.7, 0.65, 0.2]), torch.tensor([1, 1, 1, 0])),
+            ],
+        ),
+        (
+            {
+                "acc": MulticlassAccuracy(3, average="micro"),
+                "acc_ign0": MulticlassAccuracy(3, average="micro", ignore_index=0),
+            },
+            [
+                (torch.tensor([1, 2, 2, 1]), torch.tensor([1, 2, 1, 1])),
+                (torch.tensor([1, 1, 1, 1]), torch.tensor([0, 0, 0, 1])),
+            ],
+        ),
+        (
+            {
+                "auroc_02": BinaryAUROC(thresholds=[0.0, 0.2, 1.0]),
+                "auroc_08": BinaryAUROC(thresholds=[0.0, 0.8, 1.0]),
+            },
+            [
+                (torch.tensor([0.1, 0.9]), torch.tensor([0, 1])),
+                (torch.tensor([0.5, 0.3, 0.9]), torch.tensor([0, 1, 1])),
+            ],
+        ),
+        (
+            {"wer": WordErrorRate(), "mer": MatchErrorRate()},
+            [(["hello world"], ["hello world"]), (["this is a very long guess"], ["this is"])],
+        ),
+        (
+            {"bleu": BLEUScore(), "sacrebleu": SacreBLEUScore()},
+            [
+                (["the cat is on the mat"], [["the cat is on the mat"]]),
+                (["the cat sat, on the mat!"], [["the cat sat on the mat"]]),
+            ],
+        ),
+        (
+            {
+                "pq": PanopticQuality(things={0, 1}, stuffs={6, 7}),
+                "mpq": ModifiedPanopticQuality(things={0, 1}, stuffs={6, 7}),
+            },
+            [
+                (
+                    torch.tensor([[[0, 1], [0, 0], [6, 0], [7, 0], [6, 0], [1, 0]]]),
+                    torch.tensor([[[0, 1], [0, 0], [6, 0], [7, 0], [6, 0], [1, 0]]]),
+                ),
+                (
+                    torch.tensor([[[0, 0], [0, 1], [6, 0], [7, 0], [0, 2], [1, 0]]]),
+                    torch.tensor([[[0, 1], [0, 0], [6, 0], [7, 0], [6, 0], [255, 0]]]),
+                ),
+            ],
+        ),
+    ],
+)
+def test_compute_groups_respect_update_hyperparameters(metrics, batches):
+    """Metrics whose states coincide after the first batch but whose update arguments or method differ cannot share."""
+    collection = MetricCollection(deepcopy(metrics))
+    for preds, target in batches:
+        collection.update(preds, target)
+    result = collection.compute()
+
+    assert len(collection.compute_groups) == len(metrics)
+    for name, metric in metrics.items():
+        for preds, target in batches:
+            metric.update(preds, target)
+        torch.testing.assert_close(result[name], metric.compute())
 
 
 def test_compute_group_define_by_user():
