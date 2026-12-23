@@ -19,6 +19,7 @@ import torch
 from torchmetrics.aggregation import MeanMetric, SumMetric
 from torchmetrics.classification import BinaryAccuracy, BinaryConfusionMatrix
 from torchmetrics.collections import MetricCollection
+from torchmetrics.image import PeakSignalNoiseRatio
 from torchmetrics.regression import MeanAbsoluteError, MeanSquaredError, PearsonCorrCoef
 from torchmetrics.wrappers import Running
 from unittests import NUM_PROCESSES, USE_PYTEST_POOL
@@ -132,6 +133,20 @@ def test_metric_collection(window):
         res1, res2 = compare(p_run, t_run), metric.compute()
         for key in res1:
             assert torch.allclose(res1[key], res2[key])
+
+
+@pytest.mark.parametrize("method", ["update", "forward"])
+@pytest.mark.parametrize("window", [1, 3, 5])
+def test_running_with_mean_reduced_state(method, window):
+    """Check that a base metric with a ``dist_reduce_fx="mean"`` state gives a finite and correct running value."""
+    metric = Running(PeakSignalNoiseRatio(data_range=1.0), window=window)
+    compare = PeakSignalNoiseRatio(data_range=1.0)
+    preds, target = torch.rand(4, 2, 1, 8, 8), torch.rand(4, 2, 1, 8, 8)
+    for i in range(4):
+        getattr(metric, method)(preds[i], target[i])
+        start = max(i - (window - 1), 0)
+        expected = compare(preds[start : i + 1].flatten(0, 1), target[start : i + 1].flatten(0, 1))
+        assert torch.allclose(metric.compute(), expected)
 
 
 def _test_ddp_running(rank, dist_sync_on_step, expected):
