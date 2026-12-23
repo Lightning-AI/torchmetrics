@@ -22,6 +22,7 @@ from torchmetrics.detection.helpers import (
     _calculate_map_with_coco,
     _get_safe_item_values,
     _input_validator,
+    _validate_areas_arg,
     _validate_iou_type_arg,
 )
 from torchmetrics.utilities.imports import (
@@ -49,6 +50,7 @@ def mean_average_precision(
     average: Literal["macro", "micro"] = "macro",
     backend: Literal["pycocotools", "faster_coco_eval"] = "pycocotools",
     warn_on_many_detections: bool = True,
+    areas: Optional[dict[str, tuple[float, float]]] = None,
 ) -> Union[Tensor, Dict[str, Tensor]]:
     r"""Compute the mean average precision (mAP) and mean average recall (mAR) for object detection predictions.
 
@@ -87,6 +89,8 @@ def mean_average_precision(
         average: Averaging method over labels, either "macro" or "micro".
         backend: Backend to use for evaluation ("pycocotools" or "faster_coco_eval").
         warn_on_many_detections: If True, warn when there are an unusually large number of detections.
+        areas: Dictionary with custom object sizes, mapping each name to ``(min_area, max_area)`` in pixels. Results are
+            returned as ``map_{name}`` and ``mar_{name}`` instead of the default small, medium and large sizes.
 
     Returns:
         dict: A dictionary containing the evaluation metrics. The dictionary includes the following keys:
@@ -163,6 +167,7 @@ def mean_average_precision(
     rec_thresholds = rec_thresholds or torch.linspace(0.0, 1.00, round(1.00 / 0.01) + 1).tolist()
 
     iou_type = _validate_iou_type_arg(iou_type)
+    areas = _validate_areas_arg(areas)
     _input_validator(preds, target, iou_type=iou_type)
 
     coco_backend = CocoBackend(backend=backend)
@@ -216,5 +221,6 @@ def mean_average_precision(
         max_detection_thresholds,
         class_metrics,
         extended_summary,
+        areas,
     )
     return {k: (v.squeeze() if isinstance(v, torch.Tensor) and v.numel() == 1 else v) for k, v in result_dict.items()}

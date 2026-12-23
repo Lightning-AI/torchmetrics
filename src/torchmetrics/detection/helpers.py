@@ -123,6 +123,32 @@ def _validate_iou_type_arg(
     return iou_type
 
 
+def _validate_areas_arg(
+    areas: Optional[dict[str, tuple[float, float]]] = None,
+) -> Optional[dict[str, tuple[float, float]]]:
+    """Validate that areas argument is correct and add the ``all`` range, which is always evaluated."""
+    if areas is None:
+        return None
+    if not isinstance(areas, dict) or not areas:
+        raise ValueError(f"Expected argument `areas` to either be `None` or a non-empty dict but got {areas}")
+
+    all_range = (0.0, 1e10)
+    ranges = {"all": all_range}
+    for name, area_range in areas.items():
+        if not isinstance(name, str) or not name.isidentifier() or name == "per_class":
+            raise ValueError(f"Expected keys in argument `areas` to be names like 'small' but got {name!r}")
+        if not isinstance(area_range, (tuple, list)) or len(area_range) != 2:
+            raise ValueError(f"Expected `areas['{name}']` to be a tuple of (min, max) but got {area_range}")
+        low, high = float(area_range[0]), float(area_range[1])
+        if not 0 <= low < high:
+            raise ValueError(f"Expected `areas['{name}']` to satisfy 0 <= min < max but got {area_range}")
+        ranges[name] = (low, high)
+
+    if ranges["all"] != all_range:
+        raise ValueError(f"Expected `areas['all']` to be {all_range} when provided but got {ranges['all']}")
+    return ranges
+
+
 def _load_coco_backend_tools(backend: Literal["pycocotools", "faster_coco_eval"]) -> tuple[object, object, ModuleType]:
     """Load the backend tools for the given backend."""
     if backend == "pycocotools":
@@ -663,6 +689,30 @@ def _get_classes(detection_labels: List[Tensor], groundtruth_labels: List[Tensor
     return []
 
 
+def _custom_areas_to_tensor_dict(
+    coco_eval: Optional[Any], areas: Dict[str, Tuple[float, float]], prefix: str, max_detection_thresholds: List[int]
+) -> Dict[str, Tensor]:
+    """Collect the results for custom areas. All values are -1 if ``coco_eval`` is ``None``."""
+
+    def _mean(name: str, area_idx: int, max_det_idx: int) -> Tensor:
+        # the last two dimensions of both precision and recall are the area and the max number of detections
+        values = np.array([]) if coco_eval is None else coco_eval.eval[name][..., area_idx, max_det_idx]
+        values = values[values > -1]
+        return torch.tensor([values.mean() if values.size > 0 else -1.0], dtype=torch.float32)
+
+    result = {}
+    for i, name in enumerate(("map", "map_50", "map_75")):
+        value = -1.0 if coco_eval is None else coco_eval.stats[i]
+        result[f"{prefix}{name}"] = torch.tensor([value], dtype=torch.float32)
+    for i, max_det in enumerate(max_detection_thresholds):
+        result[f"{prefix}mar_{max_det}"] = _mean("recall", 0, i)  # index 0 is the `all` area
+    for i, area in enumerate(areas):
+        if area != "all":
+            result[f"{prefix}map_{area}"] = _mean("precision", i, -1)
+            result[f"{prefix}mar_{area}"] = _mean("recall", i, -1)
+    return result
+
+
 def _calculate_map_with_coco(
     coco_backend: CocoBackend,
     groundtruth_labels: List[Tensor],
@@ -681,6 +731,7 @@ def _calculate_map_with_coco(
     max_detection_thresholds: List[int],
     class_metrics: bool,
     extended_summary: bool,
+    areas: Optional[Dict[str, Tuple[float, float]]] = None,
 ) -> Dict[str, Tensor]:
     coco_preds, coco_target = coco_backend._get_coco_datasets(
         groundtruth_labels,
@@ -707,26 +758,34 @@ def _calculate_map_with_coco(
                     anno["area"] = anno[f"area_{i_type}"]
 
             if len(coco_preds.imgs) == 0 or len(coco_target.imgs) == 0:
-                result_dict.update(
-                    coco_backend._coco_stats_to_tensor_dict(
-                        12 * [-1.0], prefix=prefix, max_detection_thresholds=max_detection_thresholds
+                if areas is None:
+                    result_dict.update(
+                        coco_backend._coco_stats_to_tensor_dict(
+                            12 * [-1.0], prefix=prefix, max_detection_thresholds=max_detection_thresholds
+                        )
                     )
-                )
+                else:
+                    result_dict.update(_custom_areas_to_tensor_dict(None, areas, prefix, max_detection_thresholds))
             else:
                 coco_eval = coco_backend.cocoeval(coco_target, coco_preds, iouType=i_type)  # type: ignore[operator]
                 coco_eval.params.iouThrs = np.array(iou_thresholds, dtype=np.float64)
                 coco_eval.params.recThrs = np.array(rec_thresholds, dtype=np.float64)
                 coco_eval.params.maxDets = max_detection_thresholds
+                if areas is not None:
+                    coco_eval.params.areaRng = [list(area_range) for area_range in areas.values()]
+                    coco_eval.params.areaRngLbl = list(areas)
 
                 coco_eval.evaluate()
                 coco_eval.accumulate()
                 coco_eval.summarize()
-                stats = coco_eval.stats
-                result_dict.update(
-                    coco_backend._coco_stats_to_tensor_dict(
-                        stats, prefix=prefix, max_detection_thresholds=max_detection_thresholds
+                if areas is None:
+                    result_dict.update(
+                        coco_backend._coco_stats_to_tensor_dict(
+                            coco_eval.stats, prefix=prefix, max_detection_thresholds=max_detection_thresholds
+                        )
                     )
-                )
+                else:
+                    result_dict.update(_custom_areas_to_tensor_dict(coco_eval, areas, prefix, max_detection_thresholds))
 
                 summary = {}
                 if extended_summary:

@@ -24,6 +24,7 @@ from torchmetrics.detection.helpers import (
     _calculate_map_with_coco,
     _get_safe_item_values,
     _input_validator,
+    _validate_areas_arg,
     _validate_iou_type_arg,
 )
 from torchmetrics.metric import Metric
@@ -194,6 +195,11 @@ class MeanAveragePrecision(Metric):
             Method for averaging scores over labels. Choose between "``"macro"`` and ``"micro"``.
         backend:
             Backend to use for the evaluation. Choose between ``"pycocotools"`` and ``"faster_coco_eval"``.
+        areas:
+            Dictionary with custom object sizes, mapping each name to ``(min_area, max_area)`` in pixels, for example
+            ``{"xsmall": (0, 16**2), "small": (16**2, 32**2)}``. The output then contains ``map_{name}`` and
+            ``mar_{name}`` for each of the given sizes instead of the default small, medium and large sizes. If not
+            provided, the default COCO sizes are used.
 
         kwargs: Additional keyword arguments, see :ref:`Metric kwargs` for more info.
 
@@ -214,6 +220,8 @@ class MeanAveragePrecision(Metric):
             If ``max_detection_thresholds`` is not None or a list of ints
         ValueError:
             If ``class_metrics`` is not a boolean
+        ValueError:
+            If ``areas`` is not None or a dictionary of names and valid ``(min_area, max_area)`` ranges
 
     Example::
 
@@ -352,6 +360,7 @@ class MeanAveragePrecision(Metric):
         extended_summary: bool = False,
         average: Literal["macro", "micro"] = "macro",
         backend: Literal["pycocotools", "faster_coco_eval"] = "pycocotools",
+        areas: Optional[dict[str, tuple[float, float]]] = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -411,6 +420,7 @@ class MeanAveragePrecision(Metric):
         if average not in ("macro", "micro"):
             raise ValueError(f"Expected argument `average` to be one of ('macro', 'micro') but got {average}")
         self.average = average
+        self.areas = _validate_areas_arg(areas)
 
         self._coco_backend = CocoBackend(backend)
 
@@ -581,6 +591,7 @@ class MeanAveragePrecision(Metric):
             self.max_detection_thresholds,
             self.class_metrics,
             self.extended_summary,
+            self.areas,
         )
 
     def plot(
