@@ -151,8 +151,10 @@ class _SacreBLEUTokenizer:
         self.lowercase = lowercase
 
     def __call__(self, line: str) -> Sequence[str]:
-        tokenized_line = self.tokenize_fn(line)
-        return self._lower(tokenized_line, self.lowercase).split()
+        # Lowercase the raw line before tokenizing it, as SacreBLEU does. The SentencePiece and MeCab tokenizers are
+        # case sensitive, so lowercasing the tokens afterwards gives a different segmentation.
+        tokenized_line = self.tokenize_fn(self._lower(line, self.lowercase))
+        return tokenized_line.split()
 
     @classmethod
     def tokenize(
@@ -164,8 +166,8 @@ class _SacreBLEUTokenizer:
         cls._check_tokenizers_validity(tokenize)
 
         tokenize_fn = getattr(cls, cls._TOKENIZE_FN[tokenize])
-        tokenized_line = tokenize_fn(line)
-        return cls._lower(tokenized_line, lowercase).split()
+        tokenized_line = tokenize_fn(cls._lower(line, lowercase))
+        return tokenized_line.split()
 
     @classmethod
     def _tokenize_regex(cls: type["_SacreBLEUTokenizer"], line: str) -> str:
