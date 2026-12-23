@@ -702,9 +702,11 @@ def _calculate_map_with_coco(
             prefix = "" if len(iou_type) == 1 else f"{i_type}_"
             if len(iou_type) > 1:
                 # the area calculation is different for bbox and segm and therefore to get the small, medium and
-                # large values correct we need to dynamically change the area attribute of the annotations
-                for anno in coco_preds.dataset["annotations"]:
-                    anno["area"] = anno[f"area_{i_type}"]
+                # large values correct we need to dynamically change the area attribute of the annotations.
+                # Ground truth annotations with a user provided area do not have the per type keys and keep that area
+                for anno in coco_preds.dataset["annotations"] + coco_target.dataset["annotations"]:
+                    if f"area_{i_type}" in anno:
+                        anno["area"] = anno[f"area_{i_type}"]
 
             if len(coco_preds.imgs) == 0 or len(coco_target.imgs) == 0:
                 result_dict.update(
