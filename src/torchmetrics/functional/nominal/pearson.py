@@ -22,8 +22,8 @@ from torchmetrics.functional.classification.confusion_matrix import _multiclass_
 from torchmetrics.functional.nominal.utils import (
     _compute_chi_squared,
     _drop_empty_rows_and_cols,
-    _handle_nan_in_data,
     _nominal_input_validation,
+    _nominal_labels_without_nan,
 )
 
 
@@ -47,9 +47,7 @@ def _pearsons_contingency_coefficient_update(
         Non-reduced confusion matrix
 
     """
-    preds = preds.argmax(1) if preds.ndim == 2 else preds
-    target = target.argmax(1) if target.ndim == 2 else target
-    preds, target = _handle_nan_in_data(preds, target, nan_strategy, nan_replace_value)
+    preds, target = _nominal_labels_without_nan(preds, target, nan_strategy, nan_replace_value)
     return _multiclass_confusion_matrix_update(preds, target, num_classes)
 
 
