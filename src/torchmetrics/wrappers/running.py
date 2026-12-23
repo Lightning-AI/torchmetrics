@@ -127,7 +127,12 @@ class Running(WrapperMetric):
     def compute(self) -> Any:
         """Compute the metric over the running window."""
         for i in range(self.window):
-            self.base_metric._reduce_states({key: getattr(self, key + f"_{i}") for key in self.base_metric._defaults})
+            # each slot holds the state of a single update, or the default state if it has not been filled yet
+            incoming_count = int(i < self._num_vals_seen)
+            self.base_metric._reduce_states(
+                {key: getattr(self, key + f"_{i}") for key in self.base_metric._defaults}, incoming_count
+            )
+            self.base_metric._update_count += incoming_count
         self.base_metric._update_count = self._num_vals_seen
         val = self.base_metric.compute()
         self.base_metric.reset()

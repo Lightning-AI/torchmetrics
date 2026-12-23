@@ -30,7 +30,7 @@ from torchmetrics import Metric
 from torchmetrics.aggregation import MeanMetric, SumMetric
 from torchmetrics.classification import BinaryAccuracy
 from torchmetrics.clustering import AdjustedRandScore
-from torchmetrics.image import StructuralSimilarityIndexMeasure
+from torchmetrics.image import PeakSignalNoiseRatio, StructuralSimilarityIndexMeasure
 from torchmetrics.regression import PearsonCorrCoef, R2Score
 from torchmetrics.utilities.imports import _TORCH_GREATER_EQUAL_2_8
 from unittests._helpers import seed_all
@@ -726,6 +726,51 @@ def test_merge_state_after_compute(incoming_as_metric):
         shard_metric.update(preds, target)
         aggregate.merge_state(shard_metric if incoming_as_metric else shard_metric.metric_state)
         assert aggregate.compute() == expected
+
+
+@pytest.mark.parametrize("incoming_as_metric", [True, False])
+def test_merge_state_with_mean_reduced_state(incoming_as_metric):
+    """Check that a state with ``dist_reduce_fx="mean"`` survives merging into a metric that was never updated."""
+    preds, target = torch.rand(3, 2, 1, 8, 8), torch.rand(3, 2, 1, 8, 8)
+    reference = PeakSignalNoiseRatio(data_range=1.0)
+    aggregate = PeakSignalNoiseRatio(data_range=1.0)
+    for p, t in zip(preds, target):
+        reference.update(p, t)
+        shard_metric = PeakSignalNoiseRatio(data_range=1.0)
+        shard_metric.update(p, t)
+        aggregate.merge_state(shard_metric if incoming_as_metric else shard_metric.metric_state)
+        assert aggregate.data_range == 1.0
+        assert torch.allclose(aggregate.compute(), reference.compute())
+
+
+def test_merge_state_weights_mean_reduced_state_by_update_count():
+    """Check that a state with ``dist_reduce_fx="mean"`` is merged as the mean over the updates of both metrics."""
+
+    class RunningMean(Metric):
+        full_state_update = False
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.add_state("value", default=torch.tensor(0.0), dist_reduce_fx="mean")
+
+        def update(self, x: float) -> None:
+            self.value = (self.value * (self.update_count - 1) + x) / self.update_count
+
+        def compute(self) -> Tensor:
+            return self.value
+
+    metric1, metric2 = RunningMean(), RunningMean()
+    for x in (1.0, 2.0, 3.0):
+        metric1.update(x)
+    metric2.update(10.0)
+    metric1.merge_state(metric2)
+    assert metric1.compute() == 4.0
+    assert metric1.update_count == 4
+
+    aggregate = RunningMean()
+    aggregate.merge_state(metric2)
+    aggregate.merge_state(metric1)
+    assert aggregate.compute() == 5.2
 
 
 def test_merge_state_feature_raises_errors():

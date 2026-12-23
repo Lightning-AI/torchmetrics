@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed `Metric.compute` returning a stale cached value after `merge_state` ([#3600](https://github.com/Lightning-AI/torchmetrics/pull/3600))
 
+- Fixed `Metric.merge_state` and the `Running` wrapper returning `nan` for metrics with a `dist_reduce_fx="mean"` state, such as `PeakSignalNoiseRatio` ([#3822](https://github.com/Lightning-AI/torchmetrics/pull/3822))
+
 - Fixed `PESQ` metric aborting on a batch containing a sample the backend cannot score, which now returns `nan` for that sample instead of raising ([#3304](https://github.com/Lightning-AI/torchmetrics/issues/3304))
 
 - Fixed swapped hypothesis and reference arguments in `TER`, which made an empty hypothesis score a perfect 0.0 ([#3479](https://github.com/Lightning-AI/torchmetrics/pull/3479))
