@@ -950,6 +950,62 @@ class TestMapProperties:
         ):
             MeanAveragePrecision(max_detection_thresholds=max_detection_thresholds, backend=backend)
 
+    @pytest.mark.parametrize("class_metrics", [False, True])
+    def test_custom_areas_match_default(self, class_metrics, backend):
+        """Test that passing the default COCO areas gives the same result as not passing any areas."""
+        areas = {"small": (0, 32**2), "medium": (32**2, 96**2), "large": (96**2, 1e10)}
+        default = MeanAveragePrecision(class_metrics=class_metrics, backend=backend)
+        custom = MeanAveragePrecision(class_metrics=class_metrics, backend=backend, areas=areas)
+        for preds, target in zip(_inputs["preds"], _inputs["target"]):
+            default.update(preds, target)
+            custom.update(preds, target)
+
+        expected, result = default.compute(), custom.compute()
+        assert result.keys() == expected.keys()
+        for key in expected:
+            assert torch.allclose(result[key], expected[key]), key
+
+    def test_custom_areas(self, backend):
+        """Test that objects are assigned to the custom areas, using one missed and one detected object."""
+        target_boxes = torch.tensor([[0.0, 0.0, 10.0, 10.0], [50.0, 50.0, 75.0, 75.0]])  # areas of 100 and 625
+        preds = [{"boxes": target_boxes[1:], "scores": torch.tensor([0.9]), "labels": torch.tensor([0])}]
+        target = [{"boxes": target_boxes, "labels": torch.tensor([0, 0])}]
+        areas = {"xsmall": (0, 16**2), "small": (16**2, 32**2), "large": (32**2, 1e10)}
+
+        metric = MeanAveragePrecision(areas=areas, backend=backend)
+        metric.update(preds, target)
+        result = metric.compute()
+
+        assert "map_medium" not in result
+        assert "mar_medium" not in result
+        for area, expected in (("xsmall", 0.0), ("small", 1.0), ("large", -1.0)):
+            assert result[f"map_{area}"] == expected
+            assert result[f"mar_{area}"] == expected
+        assert result["mar_100"] == 0.5
+
+    def test_custom_areas_empty(self, backend):
+        """Test that the custom areas are also returned when there is nothing to evaluate."""
+        result = MeanAveragePrecision(areas={"tiny": (0, 64)}, backend=backend).compute()
+        assert result["map_tiny"] == -1
+        assert result["mar_tiny"] == -1
+        assert "map_small" not in result
+
+    @pytest.mark.parametrize(
+        ("areas", "match"),
+        [
+            ([(0, 10)], "Expected argument `areas` to either be `None` or a non-empty dict"),
+            ({}, "Expected argument `areas` to either be `None` or a non-empty dict"),
+            ({"50": (0, 10)}, "Expected keys in argument `areas` to be names"),
+            ({"small": 10}, "to be a tuple of"),
+            ({"small": (10, 5)}, "to satisfy 0 <= min < max"),
+            ({"all": (0, 10)}, r"Expected `areas\['all'\]` to be"),
+        ],
+    )
+    def test_error_on_wrong_areas(self, areas, match, backend):
+        """Test that an error is raised for invalid custom areas."""
+        with pytest.raises(ValueError, match=match):
+            MeanAveragePrecision(areas=areas, backend=backend)
+
 
 def compare_with_class(functional_result, preds, target, **kwargs: Any):
     """Helper function to compare the functional output with the class-based implementation.
@@ -1096,3 +1152,16 @@ def test_mean_average_precision_custom_thresholds_functional(backend):
         box_format="xyxy",
         iou_type="bbox",
     )
+
+
+@pytest.mark.parametrize("backend", ["pycocotools", "faster_coco_eval"])
+def test_mean_average_precision_custom_areas_functional(backend):
+    """Test that custom areas give the same result in the functional and class-based versions."""
+    preds = [p for batch in _inputs["preds"] for p in batch]
+    target = [t for batch in _inputs["target"] for t in batch]
+    areas = {"small": (0, 64**2), "large": (64**2, 1e10)}
+
+    functional_result = mean_average_precision(preds, target, areas=areas, backend=backend)
+
+    assert "map_medium" not in functional_result
+    compare_with_class(functional_result, preds, target, areas=areas, backend=backend)
