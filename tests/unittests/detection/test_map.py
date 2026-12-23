@@ -275,6 +275,28 @@ def test_compare_both_same_time(tmpdir, backend):
         assert torch.allclose(res[f"segm_{k}"], v, atol=1e-2)
 
 
+@pytest.mark.parametrize("backend", ["pycocotools", "faster_coco_eval"])
+def test_both_same_time_uses_matching_area(backend):
+    """Test that the bbox area ranges use the box area of the ground truth when evaluating both iou types at once."""
+    _skip_if_faster_coco_eval_missing(backend)
+    # L shaped object: the box is 50x50 (medium) but the mask only covers 196 pixels (small)
+    mask = torch.zeros(1, 100, 100, dtype=torch.bool)
+    mask[0, 10:60, 10:12] = True
+    mask[0, 10:12, 10:60] = True
+    preds = [{"boxes": Tensor([[10, 10, 60, 60]]), "masks": mask, "scores": Tensor([0.9]), "labels": IntTensor([0])}]
+    target = [{"boxes": Tensor([[10, 10, 60, 60]]), "masks": mask, "labels": IntTensor([0])}]
+
+    metric = MeanAveragePrecision(iou_type=("bbox", "segm"), backend=backend)
+    metric.update(preds, target)
+    res = metric.compute()
+    for iou_type in ("bbox", "segm"):
+        single = MeanAveragePrecision(iou_type=iou_type, backend=backend)
+        single.update(preds, target)
+        for k, v in single.compute().items():
+            if k != "classes":
+                assert torch.allclose(res[f"{iou_type}_{k}"], v), f"{iou_type}_{k}"
+
+
 _inputs = {
     "preds": [
         [
