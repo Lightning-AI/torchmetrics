@@ -81,11 +81,11 @@ def _symmetric_reflect_pad_2d(input_img: Tensor, pad: Union[int, tuple[int, ...]
         raise ValueError(f"Expected padding to have length 4, but got {len(pad)}")
 
     left_pad = input_img[:, :, :, 0 : pad[0]].flip(dims=[3])
-    right_pad = input_img[:, :, :, -pad[1] :].flip(dims=[3])
+    right_pad = input_img[:, :, :, -pad[1] :].flip(dims=[3]) if pad[1] > 0 else input_img[:, :, :, :0]
     padded = torch.cat([left_pad, input_img, right_pad], dim=3)
 
     top_pad = padded[:, :, 0 : pad[2], :].flip(dims=[2])
-    bottom_pad = padded[:, :, -pad[3] :, :].flip(dims=[2])
+    bottom_pad = padded[:, :, -pad[3] :, :].flip(dims=[2]) if pad[3] > 0 else padded[:, :, :0, :]
     return torch.cat([top_pad, padded, bottom_pad], dim=2)
 
 
