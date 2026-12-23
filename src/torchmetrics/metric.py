@@ -1219,7 +1219,7 @@ class Metric(Module, ABC):
         return self.__inv__()
 
     def __neg__(self) -> "CompositionalMetric":
-        """Construct compositional metric using absolute negative operator."""
+        """Construct compositional metric using the negative operator."""
         return CompositionalMetric(_neg, self, None)
 
     def __pos__(self) -> "CompositionalMetric":
@@ -1240,7 +1240,7 @@ class Metric(Module, ABC):
 
 
 def _neg(x: Tensor) -> Tensor:
-    return -torch.abs(x)
+    return -x
 
 
 class CompositionalMetric(Metric):
