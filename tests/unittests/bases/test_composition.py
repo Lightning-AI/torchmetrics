@@ -531,14 +531,16 @@ def test_metrics_invert():
     assert torch.allclose(tensor(-2), final_inverse.compute())
 
 
-def test_metrics_neg():
+@pytest.mark.parametrize(("value", "expected_result"), [(1, tensor(-1)), (-1, tensor(1)), ([1, -2], tensor([-1, 2]))])
+def test_metrics_neg(value, expected_result):
     """Test that `neg` operator works and returns a compositional metric."""
-    first_metric = DummyMetric(1)
+    first_metric = DummyMetric(value)
 
     final_neg = neg(first_metric)
     assert isinstance(final_neg, CompositionalMetric)
     final_neg.update()
-    assert torch.allclose(tensor(-1), final_neg.compute())
+    assert torch.allclose(expected_result, final_neg.compute())
+    assert torch.allclose(expected_result, final_neg())
 
 
 def test_metrics_pos():
