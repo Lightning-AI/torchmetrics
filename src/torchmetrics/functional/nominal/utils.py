@@ -140,6 +140,32 @@ def _handle_nan_in_data(
     return preds[~rows_contain_nan], target[~rows_contain_nan]
 
 
+def _nominal_labels_without_nan(
+    preds: Tensor,
+    target: Tensor,
+    nan_strategy: Literal["replace", "drop"] = "replace",
+    nan_replace_value: Optional[float] = 0.0,
+) -> tuple[Tensor, Tensor]:
+    """Turn ``preds`` and ``target`` into 1D labels and handle their ``NaN`` values.
+
+    A 2D input of shape ``(batch_size, num_classes)`` is reduced to labels with ``argmax``. With
+    ``nan_strategy = 'drop'`` its rows that contain ``NaN`` are dropped first, because ``argmax`` would turn them into
+    a class and no ``NaN`` would be left to drop.
+
+    """
+    if nan_strategy == "drop" and (preds.ndim == 2 or target.ndim == 2):
+        rows_contain_nan = _rows_contain_nan(preds) | _rows_contain_nan(target)
+        preds, target = preds[~rows_contain_nan], target[~rows_contain_nan]
+    preds = preds.argmax(1) if preds.ndim == 2 else preds
+    target = target.argmax(1) if target.ndim == 2 else target
+    return _handle_nan_in_data(preds, target, nan_strategy, nan_replace_value)
+
+
+def _rows_contain_nan(x: Tensor) -> Tensor:
+    """Whether each sample of a 1D or 2D input contains ``NaN``."""
+    return x.isnan().any(dim=1) if x.ndim == 2 else x.isnan()
+
+
 def _unable_to_use_bias_correction_warning(metric_name: str) -> None:
     rank_zero_warn(
         f"Unable to compute {metric_name} using bias correction. Please consider to set `bias_correction=False`."
