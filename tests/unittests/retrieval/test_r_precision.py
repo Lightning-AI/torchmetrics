@@ -15,9 +15,21 @@ from typing import Callable, Union
 
 import numpy as np
 import pytest
+import torch
 from torch import Tensor
 from typing_extensions import Literal
 
+from torchmetrics.functional.retrieval import (
+    retrieval_auroc,
+    retrieval_average_precision,
+    retrieval_fall_out,
+    retrieval_hit_rate,
+    retrieval_normalized_dcg,
+    retrieval_precision,
+    retrieval_precision_recall_curve,
+    retrieval_recall,
+    retrieval_reciprocal_rank,
+)
 from torchmetrics.functional.retrieval.r_precision import retrieval_r_precision
 from torchmetrics.retrieval.r_precision import RetrievalRPrecision
 from unittests._helpers import seed_all
@@ -177,3 +189,43 @@ class TestRPrecision(RetrievalMetricTester):
             exception_type=ValueError,
             kwargs_update=metric_args,
         )
+
+
+@pytest.mark.parametrize(
+    "metric_functional",
+    [
+        retrieval_auroc,
+        retrieval_average_precision,
+        retrieval_fall_out,
+        retrieval_hit_rate,
+        retrieval_precision,
+        retrieval_precision_recall_curve,
+        retrieval_r_precision,
+        retrieval_recall,
+        retrieval_reciprocal_rank,
+    ],
+)
+def test_float_binary_target_matches_int_target(metric_functional: Callable):
+    """Test that a float target holding only 0 and 1 gives the same result as an integer target."""
+    preds = torch.tensor([0.2, 0.3, 0.5])
+    target = torch.tensor([1, 0, 1])
+
+    result = metric_functional(preds, target.float())
+    expected = metric_functional(preds, target)
+
+    if isinstance(expected, Tensor):
+        result, expected = (result,), (expected,)
+    for res, exp in zip(result, expected):
+        torch.testing.assert_close(res, exp)
+
+
+def test_ndcg_accepts_float_graded_target():
+    """Test that metrics allowing non-binary targets keep the float relevance grades."""
+    preds = torch.tensor([0.2, 0.3, 0.5])
+    target = torch.tensor([1.5, 0.0, 0.5])
+
+    # gains are ranked [0.5, 0.0, 1.5] by preds and [1.5, 0.5, 0.0] in the ideal order
+    discount = 1.0 / torch.log2(torch.tensor([2.0, 3.0, 4.0]))
+    expected = (torch.tensor([0.5, 0.0, 1.5]) * discount).sum() / (torch.tensor([1.5, 0.5, 0.0]) * discount).sum()
+
+    torch.testing.assert_close(retrieval_normalized_dcg(preds, target), expected)
