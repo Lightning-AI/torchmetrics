@@ -89,8 +89,7 @@ class UpperFaceDynamicsDeviation(Metric):
     higher_is_better: bool = False
     full_state_update: bool = False
 
-    vertices_pred_list: List[Tensor]
-    vertices_gt_list: List[Tensor]
+    fdd_scores: List[Tensor]
 
     def __init__(
         self,
@@ -112,8 +111,7 @@ class UpperFaceDynamicsDeviation(Metric):
                 f"Valid index range is [0, {self.template.shape[0] - 1}], "
                 f"but received indices in range [{min(self.upper_face_map)}, {max(self.upper_face_map)}]."
             )
-        self.add_state("vertices_pred_list", default=[], dist_reduce_fx=None)
-        self.add_state("vertices_gt_list", default=[], dist_reduce_fx=None)
+        self.add_state("fdd_scores", default=[], dist_reduce_fx="cat")
 
     def update(self, vertices_pred: Tensor, vertices_gt: Tensor) -> None:
         """Update metric states with predictions and targets.
@@ -142,9 +140,11 @@ class UpperFaceDynamicsDeviation(Metric):
                 f"but got template shape {self.template.shape} instead."
             )
 
-        min_frames = min(vertices_pred.shape[1], vertices_gt.shape[1])
-        self.vertices_pred_list.append(vertices_pred[:, :min_frames])
-        self.vertices_gt_list.append(vertices_gt[:, :min_frames])
+        # the score of each sequence only depends on its own frames, so it is computed here. This allows sequences
+        # with a different number of frames in different updates
+        self.fdd_scores.append(
+            upper_face_dynamics_deviation(vertices_pred, vertices_gt, self.template, self.upper_face_map)
+        )
 
     def compute(self) -> Tensor:
         """Compute the Upper Face Dynamics Deviation over all accumulated states.
@@ -153,11 +153,7 @@ class UpperFaceDynamicsDeviation(Metric):
             torch.Tensor: A scalar tensor with the mean FDD value
 
         """
-        vertices_pred = dim_zero_cat(self.vertices_pred_list)
-        vertices_gt = dim_zero_cat(self.vertices_gt_list)
-        return upper_face_dynamics_deviation(vertices_pred, vertices_gt, self.template, self.upper_face_map).nanmean(
-            dim=0
-        )
+        return dim_zero_cat(self.fdd_scores).nanmean(dim=0)
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None
