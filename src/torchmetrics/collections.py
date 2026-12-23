@@ -312,6 +312,11 @@ class MetricCollection(ModuleDict):
         if metric1._defaults.keys() != metric2._defaults.keys():
             return False
 
+        # different metrics may name their states alike (e.g. ``WordErrorRate`` and ``MatchErrorRate``) but fill them
+        # in differently, so their states only coincide by chance
+        if type(metric1).update is not type(metric2).update:
+            return False
+
         # states that happen to coincide after the first batch do not mean that later updates will coincide: metrics
         # whose update-relevant hyperparameters differ (e.g. ``threshold``, ``ignore_index``, ``top_k``) must not be
         # grouped. Only hyperparameters that are purely used in ``compute`` may differ between group members.

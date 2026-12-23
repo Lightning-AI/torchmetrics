@@ -34,8 +34,9 @@ from torchmetrics.classification import (
     MultilabelAUROC,
     MultilabelAveragePrecision,
 )
+from torchmetrics.detection import ModifiedPanopticQuality, PanopticQuality
 from torchmetrics.regression import PearsonCorrCoef
-from torchmetrics.text import BLEUScore
+from torchmetrics.text import BLEUScore, MatchErrorRate, SacreBLEUScore, WordErrorRate
 from torchmetrics.utilities.checks import _allclose_recursive
 from unittests._helpers import seed_all
 from unittests._helpers.testers import DummyMetricDiff, DummyMetricMultiOutputDict, DummyMetricSum
@@ -608,10 +609,37 @@ class TestComputeGroups:
                 (torch.tensor([0.5, 0.3, 0.9]), torch.tensor([0, 1, 1])),
             ],
         ),
+        (
+            {"wer": WordErrorRate(), "mer": MatchErrorRate()},
+            [(["hello world"], ["hello world"]), (["this is a very long guess"], ["this is"])],
+        ),
+        (
+            {"bleu": BLEUScore(), "sacrebleu": SacreBLEUScore()},
+            [
+                (["the cat is on the mat"], [["the cat is on the mat"]]),
+                (["the cat sat, on the mat!"], [["the cat sat on the mat"]]),
+            ],
+        ),
+        (
+            {
+                "pq": PanopticQuality(things={0, 1}, stuffs={6, 7}),
+                "mpq": ModifiedPanopticQuality(things={0, 1}, stuffs={6, 7}),
+            },
+            [
+                (
+                    torch.tensor([[[0, 1], [0, 0], [6, 0], [7, 0], [6, 0], [1, 0]]]),
+                    torch.tensor([[[0, 1], [0, 0], [6, 0], [7, 0], [6, 0], [1, 0]]]),
+                ),
+                (
+                    torch.tensor([[[0, 0], [0, 1], [6, 0], [7, 0], [0, 2], [1, 0]]]),
+                    torch.tensor([[[0, 1], [0, 0], [6, 0], [7, 0], [6, 0], [255, 0]]]),
+                ),
+            ],
+        ),
     ],
 )
 def test_compute_groups_respect_update_hyperparameters(metrics, batches):
-    """Metrics whose states coincide after the first batch but whose update arguments differ must not be grouped."""
+    """Metrics whose states coincide after the first batch but whose update arguments or method differ cannot share."""
     collection = MetricCollection(deepcopy(metrics))
     for preds, target in batches:
         collection.update(preds, target)
