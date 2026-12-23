@@ -148,6 +148,17 @@ class TestUpperFaceDynamicsDeviation(MetricTester):
         metric = UpperFaceDynamicsDeviation(template=torch.randn(100, 3), upper_face_map=[0, 1, 2, 3, 4])
         metric(torch.randn(10, 10, 100, 3), torch.randn(10, 8, 100, 3))
 
+    def test_different_sequence_lengths_across_updates(self):
+        """Test that sequences with a different number of frames can be passed in different updates."""
+        template = torch.randn(100, 3)
+        upper_face_map = [0, 1, 2, 3, 4]
+        sequences = [(torch.randn(1, num_frames, 100, 3), torch.randn(1, num_frames, 100, 3)) for num_frames in (6, 9)]
+        metric = UpperFaceDynamicsDeviation(template=template, upper_face_map=upper_face_map)
+        for vertices_pred, vertices_gt in sequences:
+            metric.update(vertices_pred, vertices_gt)
+        expected = torch.cat([_reference_fdd(pred, gt, template, upper_face_map) for pred, gt in sequences]).mean()
+        assert torch.allclose(metric.compute(), expected.float(), atol=1e-5)
+
     def test_plot_method(self):
         """Test the plot method of FDD."""
         vertices_pred, vertices_gt, template = _generate_vertices()
