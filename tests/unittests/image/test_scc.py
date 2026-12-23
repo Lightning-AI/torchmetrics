@@ -19,6 +19,7 @@ import torch
 from sewar.full_ref import scc as sewar_scc
 
 from torchmetrics.functional.image import spatial_correlation_coefficient
+from torchmetrics.functional.image.scc import _symmetric_reflect_pad_2d
 from torchmetrics.image import SpatialCorrelationCoefficient
 from unittests import BATCH_SIZE, NUM_BATCHES, _Input
 from unittests._helpers import seed_all
@@ -33,7 +34,12 @@ _inputs = [
     )
     for channels in [1, 3]
 ]
-_kernels = [torch.tensor([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]])]
+_kernels = [
+    torch.tensor([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]]),
+    torch.tensor([[-1, 2, -1]]),
+    torch.tensor([[-1], [2], [-1]]),
+    torch.tensor([[1]]),
+]
 
 
 def _reference_sewar_scc(preds, target, hp_filter, window_size, reduction):
@@ -84,3 +90,52 @@ class TestSpatialCorrelationCoefficient(MetricTester):
             reference_metric=partial(_reference_sewar_scc, **kwargs),
             metric_args=kwargs,
         )
+
+
+@pytest.mark.parametrize(
+    ("pad", "expected"),
+    [
+        ((0, 0, 0, 0), [[[[1.0, 2.0], [3.0, 4.0]]]]),
+        ((1, 0, 0, 0), [[[[1.0, 1.0, 2.0], [3.0, 3.0, 4.0]]]]),
+        ((0, 1, 0, 0), [[[[1.0, 2.0, 2.0], [3.0, 4.0, 4.0]]]]),
+        ((0, 0, 1, 0), [[[[1.0, 2.0], [1.0, 2.0], [3.0, 4.0]]]]),
+        ((0, 0, 0, 1), [[[[1.0, 2.0], [3.0, 4.0], [3.0, 4.0]]]]),
+        ((1, 0, 1, 0), [[[[1.0, 1.0, 2.0], [1.0, 1.0, 2.0], [3.0, 3.0, 4.0]]]]),
+        ((1, 0, 1, 1), [[[[1.0, 1.0, 2.0], [1.0, 1.0, 2.0], [3.0, 3.0, 4.0], [3.0, 3.0, 4.0]]]]),
+        ((1, 1, 1, 0), [[[[1.0, 1.0, 2.0, 2.0], [1.0, 1.0, 2.0, 2.0], [3.0, 3.0, 4.0, 4.0]]]]),
+    ],
+)
+def test_symmetric_reflect_pad_2d_zero_padding(pad, expected):
+    """Test _symmetric_reflect_pad_2d handles zero padding on any side."""
+    x = torch.tensor([[[[1.0, 2.0], [3.0, 4.0]]]])
+    out = _symmetric_reflect_pad_2d(x, pad)
+    torch.testing.assert_close(out, torch.tensor(expected))
+
+
+@pytest.mark.parametrize("pad", [(2, 1, 2, 1), (1, 0, 2, 0), (0, 2, 0, 1), (0, 0, 2, 2)])
+def test_symmetric_reflect_pad_2d_matches_numpy_symmetric(pad):
+    """Test non-degenerate symmetric padding and dtype preservation against NumPy."""
+    x = torch.arange(16, dtype=torch.float64).reshape(1, 1, 4, 4)
+    out = _symmetric_reflect_pad_2d(x, pad)
+    expected = np.pad(x.numpy(), ((0, 0), (0, 0), (pad[2], pad[3]), (pad[0], pad[1])), mode="symmetric")
+    assert out.dtype == torch.float64
+    torch.testing.assert_close(out, torch.from_numpy(expected))
+
+
+@pytest.mark.parametrize("hp_filter", _kernels[1:])
+def test_scc_class_single_row_or_column_filter(hp_filter):
+    """Test SpatialCorrelationCoefficient class with 1D/1x1 filters that trigger zero padding."""
+    preds = _inputs[0].preds
+    target = _inputs[0].target
+    metric = SpatialCorrelationCoefficient(high_pass_filter=hp_filter, window_size=8)
+    for pred_batch, target_batch in zip(preds, target):
+        metric.update(pred_batch, target_batch)
+    result = metric.compute()
+    expected = torch.tensor(
+        np.mean([
+            _reference_sewar_scc(p, t, hp_filter=hp_filter.numpy(), window_size=8, reduction="mean")
+            for p, t in zip(preds, target)
+        ]),
+        dtype=result.dtype,
+    )
+    torch.testing.assert_close(result, expected, atol=1e-7, rtol=0)
