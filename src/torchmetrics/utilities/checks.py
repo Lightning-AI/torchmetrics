@@ -144,10 +144,10 @@ def _check_retrieval_target_and_prediction_types(
     if not preds.is_floating_point():
         raise ValueError("`preds` must be a tensor of floats")
 
-    if not allow_non_binary_target and (target.max() > 1 or target.min() < 0):
+    if not allow_non_binary_target and not ((target == 0) | (target == 1)).all():
         raise ValueError("`target` must contain `binary` values")
 
-    target = target.float() if target.is_floating_point() else target.long()
+    target = target.float() if allow_non_binary_target and target.is_floating_point() else target.long()
     preds = preds.float()
 
     return preds.flatten(), target.flatten()

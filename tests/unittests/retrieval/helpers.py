@@ -169,6 +169,14 @@ _errors_test_functional_metric_parameters_default = {
         (_irs.preds.bool(), _irs.target, "`preds` must be a tensor of floats", {}),
         # check targets are between 0 and 1
         (_irs_bad_tgt.preds, _irs_bad_tgt.target, "`target` must contain `binary` values", {}),
+        # check fractional and nan targets are rejected
+        (_irs.preds, _irs.target * 0.5, "`target` must contain `binary` values", {}),
+        (
+            _irs.preds,
+            _irs.target.float().masked_fill(_irs.target == 1, torch.nan),
+            "`target` must contain `binary` values",
+            {},
+        ),
     ],
 }
 
@@ -331,6 +339,21 @@ _errors_test_class_metric_parameters_default = {
             _irs.preds.bool(),
             _irs.target,
             "`preds` must be a tensor of floats",
+            {"empty_target_action": "skip"},
+        ),
+        # check fractional and nan targets are rejected
+        (
+            _irs.indexes,
+            _irs.preds,
+            _irs.target * 0.5,
+            "`target` must contain `binary` values",
+            {"empty_target_action": "skip"},
+        ),
+        (
+            _irs.indexes,
+            _irs.preds,
+            _irs.target.float().masked_fill(_irs.target == 1, torch.nan),
+            "`target` must contain `binary` values",
             {"empty_target_action": "skip"},
         ),
     ],
