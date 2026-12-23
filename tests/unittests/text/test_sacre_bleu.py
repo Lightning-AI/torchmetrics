@@ -145,6 +145,22 @@ def test_tokenize_ko_mecab():
     assert sacrebleu(preds, targets) == _reference_sacre_bleu(preds, targets, tokenize="ko-mecab", lowercase=False)
 
 
+@pytest.mark.parametrize(
+    ("tokenize", "preds", "targets"),
+    [
+        # lowercasing the whole word turns the final capital sigma into "ς", lowercasing single characters does not
+        ("char", ["ΟΔΥΣΣΕΥΣ ΣΤΗ ΘΑΛΑΣΣΑ"], [["Οδυσσευς στη θαλασσα"]]),
+        # MeCab splits full-width capital abbreviations differently from their lowercase form
+        ("ja-mecab", ["ＪＲ東日本のＴＶ番組を見た。"], [["ｊｒ東日本のｔｖ番組を見た。"]]),
+    ],
+)
+def test_lowercase_before_tokenization(tokenize, preds, targets):
+    """Test that ``lowercase=True`` lowercases the text before tokenizing it, in alignment with SacreBLEU."""
+    reference_score = _reference_sacre_bleu(preds, targets, tokenize=tokenize, lowercase=True)
+    assert sacre_bleu_score(preds, targets, tokenize=tokenize, lowercase=True) == reference_score
+    assert SacreBLEUScore(tokenize=tokenize, lowercase=True)(preds, targets) == reference_score
+
+
 def test_equivalence_of_available_tokenizers_and_annotation():
     """Test equivalence of SacreBLEU available tokenizers and corresponding type annotation."""
     assert set(AVAILABLE_TOKENIZERS) == set(_TokenizersLiteral.__args__)
