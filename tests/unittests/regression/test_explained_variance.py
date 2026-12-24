@@ -109,3 +109,17 @@ def test_error_on_different_shape(metric_class=ExplainedVariance):
     metric = metric_class()
     with pytest.raises(RuntimeError, match="Predictions and targets are expected to have the same shape"):
         metric(torch.randn(100), torch.randn(50))
+
+
+@pytest.mark.parametrize("mean,std", [(0.0, 1.0), (1000.0, 1.0), (10_000.0, 1.0), (1.75e9, 3e5)])
+def test_explained_variance_large_mean(mean, std):
+    """Explained variance should stay accurate when the target mean is much larger than its std."""
+    torch.manual_seed(0)
+    target = mean + std * torch.randn(1000)
+    preds = target + 0.5 * std * torch.randn(1000)
+    metric = ExplainedVariance()
+    for p, t in zip(preds.split(100), target.split(100)):
+        metric.update(p, t)
+    expected = torch.tensor(explained_variance_score(target.double(), preds.double()), dtype=torch.float64)
+    assert torch.allclose(explained_variance(preds, target), expected, atol=1e-3)
+    assert torch.allclose(metric.compute(), expected, atol=1e-3)

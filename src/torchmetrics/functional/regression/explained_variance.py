@@ -33,6 +33,12 @@ def _explained_variance_update(preds: Tensor, target: Tensor) -> tuple[int, Tens
     """
     _check_same_shape(preds, target)
 
+    # Accumulate in float64 where available (float32 on MPS) so that subtracting a large mean
+    # from the mean of squares does not erase the variance of the target (catastrophic cancellation).
+    dtype = torch.float32 if preds.device.type == "mps" else torch.float64
+    preds = preds.to(dtype)
+    target = target.to(dtype)
+
     num_obs = preds.size(0)
     sum_error = torch.sum(target - preds, dim=0)
     diff = target - preds
