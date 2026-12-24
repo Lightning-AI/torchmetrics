@@ -40,56 +40,43 @@ def _final_aggregation(
     normalization: Literal["mean", "range", "std", "l2"] = "mean",
 ) -> Tensor:
     """In the case of multiple devices we need to aggregate the statistics from the different devices."""
-    if len(min_val) == 1:
-        if normalization == "mean":
-            return mean_val[0]
-        if normalization == "range":
-            return max_val[0] - min_val[0]
-        if normalization == "std":
-            return var_val[0]
-        if normalization == "l2":
-            return target_squared[0]
+    min_val_acc = min_val[0]
+    max_val_acc = max_val[0]
+    mean_val_acc = mean_val[0]
+    var_val_acc = var_val[0]
+    target_squared_acc = target_squared[0]
+    total_acc = total[0]
 
-    min_val_1, max_val_1, mean_val_1, var_val_1, target_squared_1, total_1 = (
-        min_val[0],
-        max_val[0],
-        mean_val[0],
-        var_val[0],
-        target_squared[0],
-        total[0],
-    )
     for i in range(1, len(min_val)):
-        min_val_2, max_val_2, mean_val_2, var_val_2, target_squared_2, total_2 = (
-            min_val[i],
-            max_val[i],
-            mean_val[i],
-            var_val[i],
-            target_squared[i],
-            total[i],
-        )
-        # update total and mean
-        total = total_1 + total_2
-        mean = (total_1 * mean_val_1 + total_2 * mean_val_2) / total
+        min_val_i = min_val[i]
+        max_val_i = max_val[i]
+        mean_val_i = mean_val[i]
+        var_val_i = var_val[i]
+        target_squared_i = target_squared[i]
+        total_i = total[i]
 
-        # update variance
-        _temp = (total_1 + 1) * mean - total_1 * mean_val_1
-        var_val_1 += (_temp - mean_val_1) * (_temp - mean) - (_temp - mean) ** 2
-        _temp = (total_2 + 1) * mean - total_2 * mean_val_2
-        var_val_2 += (_temp - mean_val_2) * (_temp - mean) - (_temp - mean) ** 2
-        var = var_val_1 + var_val_2
+        # update total, mean, and variance using Chan's parallel algorithm
+        total_new = total_acc + total_i
+        safe_total = torch.where(total_new > 0, total_new, torch.ones_like(total_new))
+        mean_new = (total_acc * mean_val_acc + total_i * mean_val_i) / safe_total
+        delta = mean_val_i - mean_val_acc
+        var_new = var_val_acc + var_val_i + (total_acc * total_i / safe_total) * delta**2
 
-        # update min and max and target squared
-        min_val = torch.min(min_val_1, min_val_2)
-        max_val = torch.max(max_val_1, max_val_2)
-        target_squared = target_squared_1 + target_squared_2
+        # update min, max, and target squared
+        min_val_acc = torch.minimum(min_val_acc, min_val_i)
+        max_val_acc = torch.maximum(max_val_acc, max_val_i)
+        mean_val_acc = mean_new
+        var_val_acc = var_new
+        target_squared_acc = target_squared_acc + target_squared_i
+        total_acc = total_new
 
     if normalization == "mean":
-        return mean
+        return mean_val_acc
     if normalization == "range":
-        return max_val - min_val
+        return max_val_acc - min_val_acc
     if normalization == "std":
-        return (var / total).sqrt()
-    return target_squared.sqrt()
+        return (var_val_acc / total_acc).sqrt()
+    return target_squared_acc.sqrt()
 
 
 class NormalizedRootMeanSquaredError(Metric):
@@ -194,6 +181,8 @@ class NormalizedRootMeanSquaredError(Metric):
         """
         sum_squared_error, num_obs = _mean_squared_error_update(preds, target, self.num_outputs)
         self.sum_squared_error += sum_squared_error
+        if num_obs == 0:
+            return
         target = target.view(-1) if self.num_outputs == 1 else target
 
         # Update min and max and target squared

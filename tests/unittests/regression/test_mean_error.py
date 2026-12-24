@@ -42,7 +42,7 @@ from torchmetrics.regression import (
     MeanSquaredLogError,
     WeightedMeanAbsolutePercentageError,
 )
-from torchmetrics.regression.nrmse import NormalizedRootMeanSquaredError
+from torchmetrics.regression.nrmse import NormalizedRootMeanSquaredError, _final_aggregation
 from torchmetrics.regression.symmetric_mape import SymmetricMeanAbsolutePercentageError
 from unittests import BATCH_SIZE, NUM_BATCHES, _Input
 from unittests._helpers import _SKLEARN_GREATER_EQUAL_1_7, seed_all
@@ -390,3 +390,135 @@ def test_error_on_wrong_extra_args(metric_class, arguments, error_msg):
     """Test that error is raised on wrong extra arguments."""
     with pytest.raises(ValueError, match=error_msg):
         metric_class(**arguments)
+
+
+@pytest.mark.parametrize("normalization", ["mean", "range", "std", "l2"])
+@pytest.mark.parametrize("num_devices", [1, 2, 3, 4])
+@pytest.mark.parametrize("num_outputs", [1, NUM_TARGETS])
+def test_nrmse_final_aggregation_multi_device(normalization, num_devices, num_outputs):
+    """Test that NRMSE `_final_aggregation` matches single-device denominator across 1 and 2+ devices."""
+    g = torch.Generator().manual_seed(42)
+    chunk_sizes = [3 + i * 2 for i in range(num_devices)]
+    total_samples = sum(chunk_sizes)
+    shape = (total_samples,) if num_outputs == 1 else (total_samples, num_outputs)
+    preds = torch.randn(shape, generator=g)
+    target = torch.randn(shape, generator=g) + 5.0
+
+    ref = NormalizedRootMeanSquaredError(normalization=normalization, num_outputs=num_outputs)
+    ref.update(preds, target)
+    if normalization == "mean":
+        expected = ref.mean_val
+    elif normalization == "range":
+        expected = ref.max_val - ref.min_val
+    elif normalization == "std":
+        expected = torch.sqrt(ref.var_val / ref.total)
+    else:
+        expected = torch.sqrt(ref.target_squared)
+
+    ranks = []
+    offset = 0
+    for size in chunk_sizes:
+        m = NormalizedRootMeanSquaredError(normalization=normalization, num_outputs=num_outputs)
+        m.update(preds[offset : offset + size], target[offset : offset + size])
+        ranks.append(m)
+        offset += size
+
+    got = _final_aggregation(
+        min_val=torch.stack([m.min_val for m in ranks]),
+        max_val=torch.stack([m.max_val for m in ranks]),
+        mean_val=torch.stack([m.mean_val for m in ranks]),
+        var_val=torch.stack([m.var_val for m in ranks]),
+        target_squared=torch.stack([m.target_squared for m in ranks]),
+        total=torch.stack([m.total for m in ranks]),
+        normalization=normalization,
+    )
+    assert torch.allclose(got, expected, atol=1e-5)
+
+
+@pytest.mark.parametrize("normalization", ["mean", "range", "std", "l2"])
+def test_nrmse_final_aggregation_no_inplace_change(normalization):
+    """Test that NRMSE `_final_aggregation` does not mutate its input tensors in place."""
+    n_devices, n_outputs = 4, 8
+    min_val = torch.randn(n_devices, n_outputs)
+    max_val = min_val + torch.rand(n_devices, n_outputs) + 0.1
+    mean_val = torch.randn(n_devices, n_outputs)
+    var_val = torch.rand(n_devices, n_outputs) + 0.1
+    target_squared = torch.rand(n_devices, n_outputs) + 0.1
+    total = torch.randint(1, 50, (n_devices, n_outputs), dtype=torch.float32)
+
+    originals = (
+        min_val.clone(),
+        max_val.clone(),
+        mean_val.clone(),
+        var_val.clone(),
+        target_squared.clone(),
+        total.clone(),
+    )
+    for _ in range(2):
+        _final_aggregation(min_val, max_val, mean_val, var_val, target_squared, total, normalization=normalization)
+
+    for current, orig in zip((min_val, max_val, mean_val, var_val, target_squared, total), originals):
+        assert torch.equal(current, orig)
+
+
+@pytest.mark.parametrize("normalization", ["mean", "range", "std", "l2"])
+def test_nrmse_final_aggregation_with_empty_devices(normalization):
+    """Test that NRMSE `_final_aggregation` handles devices with zero samples."""
+    g = torch.Generator().manual_seed(7)
+    ranks = [NormalizedRootMeanSquaredError(normalization=normalization, num_outputs=NUM_TARGETS) for _ in range(4)]
+    for m in ranks[2:]:
+        m.update(torch.randn(10, NUM_TARGETS, generator=g), torch.randn(10, NUM_TARGETS, generator=g) + 5.0)
+
+    all_ranks = _final_aggregation(
+        min_val=torch.stack([m.min_val for m in ranks]),
+        max_val=torch.stack([m.max_val for m in ranks]),
+        mean_val=torch.stack([m.mean_val for m in ranks]),
+        var_val=torch.stack([m.var_val for m in ranks]),
+        target_squared=torch.stack([m.target_squared for m in ranks]),
+        total=torch.stack([m.total for m in ranks]),
+        normalization=normalization,
+    )
+    non_empty_ranks = _final_aggregation(
+        min_val=torch.stack([m.min_val for m in ranks[2:]]),
+        max_val=torch.stack([m.max_val for m in ranks[2:]]),
+        mean_val=torch.stack([m.mean_val for m in ranks[2:]]),
+        var_val=torch.stack([m.var_val for m in ranks[2:]]),
+        target_squared=torch.stack([m.target_squared for m in ranks[2:]]),
+        total=torch.stack([m.total for m in ranks[2:]]),
+        normalization=normalization,
+    )
+    assert torch.allclose(all_ranks, non_empty_ranks, atol=1e-5)
+
+
+@pytest.mark.parametrize("normalization", ["mean", "range", "std", "l2"])
+@pytest.mark.parametrize("num_outputs", [1, 3])
+def test_nrmse_empty_batch(normalization, num_outputs):
+    """Test that empty batches do not crash or corrupt `NormalizedRootMeanSquaredError` state."""
+    g = torch.Generator().manual_seed(11)
+    shape = (8,) if num_outputs == 1 else (8, num_outputs)
+    empty_shape = (0,) if num_outputs == 1 else (0, num_outputs)
+    preds = torch.randn(shape, generator=g)
+    target = torch.randn(shape, generator=g) + 5.0
+    empty = torch.empty(empty_shape)
+
+    ref = NormalizedRootMeanSquaredError(normalization=normalization, num_outputs=num_outputs)
+    ref.update(preds, target)
+    expected = ref.compute()
+
+    m_empty_first = NormalizedRootMeanSquaredError(normalization=normalization, num_outputs=num_outputs)
+    m_empty_first.update(empty, empty)
+    m_empty_first.update(preds, target)
+    assert torch.allclose(m_empty_first.compute(), expected, atol=1e-5)
+
+    m_empty_last = NormalizedRootMeanSquaredError(normalization=normalization, num_outputs=num_outputs)
+    m_empty_last.update(preds, target)
+    m_empty_last.update(empty, empty)
+    assert torch.allclose(m_empty_last.compute(), expected, atol=1e-5)
+
+    # Mismatched shapes on empty batches must still raise
+    mismatch_shape = (1,) if num_outputs == 1 else (1, num_outputs)
+    with pytest.raises(RuntimeError, match="Predictions and targets are expected to have the same shape"):
+        m_empty_last.update(empty, torch.empty(mismatch_shape))
+    if num_outputs > 1:
+        with pytest.raises(RuntimeError):
+            m_empty_last.update(torch.empty(0, num_outputs + 1), torch.empty(0, num_outputs + 1))
