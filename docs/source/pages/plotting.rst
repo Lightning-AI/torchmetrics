@@ -172,9 +172,9 @@ collection of binary classification metrics and redirecting the output of ``.plo
             collection.update(preds(step), target(step))
         values.append(collection.compute())
         collection.reset()
-    collection.plot(val=values, ax=ax)
+    collection.plot(val=values, ax=ax.tolist())
 
-.. plot:: pyplots/binary_accuracy_multistep.py
+.. plot:: pyplots/collection_binary.py
     :scale: 100
     :include-source: false
 
@@ -196,7 +196,7 @@ is only possible if all the metrics in the collection return a scalar tensor.
             collection.update(preds(step), target(step))
         values.append(collection.compute())
         collection.reset()
-    collection.plot(val=values, together=True)
+    collection.plot(val=values, ax=ax, together=True)
 
 .. plot:: pyplots/collection_binary_together.py
     :scale: 100
