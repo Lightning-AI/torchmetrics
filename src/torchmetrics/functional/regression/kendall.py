@@ -103,8 +103,8 @@ def _get_ties(x: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         n_ties = _bincount(x[:, dim])
         n_ties = n_ties[n_ties > 1]
         ties[dim] = (n_ties * (n_ties - 1) // 2).sum()
-        ties_p1[dim] = (n_ties * (n_ties - 1.0) * (n_ties - 2)).sum()
-        ties_p2[dim] = (n_ties * (n_ties - 1.0) * (2 * n_ties + 5)).sum()
+        ties_p1[dim] = (n_ties * (n_ties - 1) * (n_ties - 2)).sum()
+        ties_p2[dim] = (n_ties * (n_ties - 1) * (2 * n_ties + 5)).sum()
 
     return ties, ties_p1, ties_p2
 
@@ -210,21 +210,24 @@ def _calculate_p_value(
     if variant == _MetricVariant.A:
         t_value = 3 * con_min_dis_pairs / torch.sqrt(t_value_denominator_base / 2)
     else:
-        m = n_total * (n_total - 1)
+        # The products of tie counts below overflow int64, and the terms can cancel, which needs more than float32.
+        # MPS does not support float64.
+        dtype = torch.float32 if n_total.device.type == "mps" else torch.float64
+        m = (n_total * (n_total - 1)).to(dtype)
         t_value_denominator: Tensor = (
             t_value_denominator_base
             - (preds_ties_p2 if preds_ties_p2 is not None else 0)
             - (target_ties_p2 if target_ties_p2 is not None else 0)
-        ) / 18
+        ).to(dtype) / 18
         t_value_denominator += (
-            2 * (preds_ties if preds_ties is not None else 0) * (target_ties if target_ties is not None else 0)
-        ) / m
+            2 * (preds_ties if preds_ties is not None else 0) / m * (target_ties if target_ties is not None else 0)
+        )
         t_value_denominator += (
             (preds_ties_p1 if preds_ties_p1 is not None else 0)
-            * (target_ties_p1 if target_ties_p1 is not None else 0)
             / (9 * m * (n_total - 2))
+            * (target_ties_p1 if target_ties_p1 is not None else 0)
         )
-        t_value = con_min_dis_pairs / torch.sqrt(t_value_denominator)
+        t_value = (con_min_dis_pairs / torch.sqrt(t_value_denominator)).to(torch.get_default_dtype())
 
     if alternative == _TestAlternative.TWO_SIDED:
         t_value = torch.abs(t_value)
