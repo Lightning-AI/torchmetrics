@@ -24,6 +24,6 @@ for step in range(num_steps):
         collection.update(preds(step), target(step))
     values.append(collection.compute())
     collection.reset()
-collection.plot(val=values, ax=ax)
+collection.plot(val=values, ax=ax.tolist())
 fig.tight_layout()
 fig.show()
