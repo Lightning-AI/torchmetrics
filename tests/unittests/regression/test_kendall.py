@@ -126,3 +126,35 @@ def _adjust_alternative_to_scipy(alternative):
     if alternative is not None and not compare_version("scipy", operator.ge, "1.8.0"):
         return "two-sided"
     return alternative
+
+
+def _binary_pair(half, same):
+    """Two balanced 0/1 sequences of length ``2 * half`` that agree on ``2 * same`` elements."""
+    preds = torch.cat([torch.zeros(half), torch.ones(half)])
+    target = torch.cat([torch.zeros(same), torch.ones(half - same), torch.zeros(half - same), torch.ones(same)])
+    return preds, target
+
+
+def _single_tied_group(size):
+    """Two sequences that each hold one group of ``size`` equal values."""
+    values = torch.tensor([1.0, 2.0])
+    return torch.cat([torch.zeros(size), values]), torch.cat([values, torch.zeros(size)])
+
+
+@pytest.mark.parametrize("variant", ["b", "c"])
+@pytest.mark.parametrize(
+    ("preds", "target"),
+    [
+        pytest.param(*_binary_pair(1200, 623), id="binary"),
+        pytest.param(*_single_tied_group(1450), id="single_tied_group"),
+    ],
+)
+def test_kendall_p_value_with_large_tied_groups(preds, target, variant):
+    """Test that the tie corrections of the p-value do not overflow.
+
+    See issue: https://github.com/Lightning-AI/torchmetrics/issues/3819
+
+    """
+    _, p_value = kendall_rank_corrcoef(preds, target, variant=variant, t_test=True, alternative="two-sided")
+    _, expected = _reference_scipy_kendall(preds, target, alternative="two-sided", variant=variant)
+    assert torch.allclose(p_value, expected.to(p_value.dtype), rtol=1e-5)
