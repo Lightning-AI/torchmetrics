@@ -183,7 +183,15 @@ def signal_distortion_ratio(
             )
         # regular matrix solver
         r = _symmetric_toeplitz(r_0)  # the auto-correlation of the L shifts of `target`
-        sol = torch.linalg.solve(r, b)
+        try:
+            sol = torch.linalg.solve(r, b)
+        except torch.linalg.LinAlgError:
+            # The system is singular when a reference signal is silent (all zeros, e.g. after
+            # `zero_mean` on a constant signal), which makes its auto-correlation matrix zero.
+            # Fall back to the least-squares solution instead of raising, so a single silent
+            # sample does not fail the whole batch; it yields a coherence of 0 (-inf dB),
+            # matching the `load_diag` behaviour for zero references.
+            sol = torch.linalg.lstsq(r, b.unsqueeze(-1)).solution.squeeze(-1)
 
     # compute the coherence
     coh = torch.einsum("...l,...l->...", b, sol)
