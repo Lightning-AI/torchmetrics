@@ -160,3 +160,14 @@ def test_precision_case(metric_functional, sk_fn):
     res1 = metric_functional(x, zero_diagonal=False)
     res2 = sk_fn(x)
     assert torch.allclose(res1, torch.tensor(res2, dtype=torch.float32))
+
+
+@pytest.mark.parametrize("metric", [pairwise_linear_similarity, pairwise_manhattan_distance])
+@pytest.mark.parametrize("reduction", ["mean", "sum", None])
+def test_integer_input_reduction(metric, reduction):
+    """Test that integer inputs give the same values as float inputs for all reductions."""
+    x = torch.tensor([[2, 3], [3, 5], [5, 8]])
+    y = torch.tensor([[1, 0], [2, 1]])
+    result = metric(x, y, reduction=reduction)
+    expected = metric(x.float(), y.float(), reduction=reduction)
+    assert torch.allclose(result.float(), expected)
