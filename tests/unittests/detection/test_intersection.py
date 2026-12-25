@@ -459,3 +459,20 @@ def test_corner_case():
     iou = metric(preds, target)
     for key, val in expected_out.items():
         assert iou[key].item() == val
+
+
+@pytest.mark.parametrize(
+    "functional_metric",
+    [
+        intersection_over_union,
+        generalized_intersection_over_union,
+        distance_intersection_over_union,
+        complete_intersection_over_union,
+    ],
+)
+@pytest.mark.parametrize(("num_preds", "num_target"), [(0, 3), (3, 0), (0, 0)])
+def test_empty_inputs_full_matrix_shape(functional_metric, num_preds, num_target):
+    """The full matrix has one row per prediction and one column per target, also when one side is empty."""
+    box = torch.tensor([[0.0, 0.0, 10.0, 10.0]])
+    result = functional_metric(box.repeat(num_preds, 1), box.repeat(num_target, 1), aggregate=False)
+    assert result.shape == (num_preds, num_target)
