@@ -111,7 +111,7 @@ def test_error_on_different_shape(metric_class=ExplainedVariance):
         metric(torch.randn(100), torch.randn(50))
 
 
-@pytest.mark.parametrize("mean,std", [(0.0, 1.0), (1000.0, 1.0), (10_000.0, 1.0), (1.75e9, 3e5)])
+@pytest.mark.parametrize(("mean", "std"), [(0.0, 1.0), (1000.0, 1.0), (10_000.0, 1.0), (1.75e9, 3e5)])
 def test_explained_variance_large_mean(mean, std):
     """Explained variance should stay accurate when the target mean is much larger than its std."""
     torch.manual_seed(0)
@@ -121,5 +121,40 @@ def test_explained_variance_large_mean(mean, std):
     for p, t in zip(preds.split(100), target.split(100)):
         metric.update(p, t)
     expected = torch.tensor(explained_variance_score(target.double(), preds.double()), dtype=torch.float64)
-    assert torch.allclose(explained_variance(preds, target), expected, atol=1e-3)
-    assert torch.allclose(metric.compute(), expected, atol=1e-3)
+    score = explained_variance(preds, target)
+    score_class = metric.compute()
+    assert score.dtype == torch.float32
+    assert score_class.dtype == torch.float32
+    assert torch.allclose(score.double(), expected, atol=1e-3)
+    assert torch.allclose(score_class.double(), expected, atol=1e-3)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64])
+def test_explained_variance_preserves_input_dtype(dtype):
+    """Explained variance should return the promoted input dtype instead of the float64 accumulation dtype."""
+    target = torch.tensor([3.0, -0.5, 2.0, 7.0], dtype=dtype)
+    preds = torch.tensor([2.5, 0.0, 2.0, 8.0], dtype=dtype)
+    assert explained_variance(preds, target).dtype == dtype
+    metric = ExplainedVariance()
+    metric.update(preds, target)
+    assert metric.compute().dtype == dtype
+
+
+def test_explained_variance_mixed_input_dtypes():
+    """Explained variance should return the dtype promoted from both inputs."""
+    target = torch.tensor([3.0, -0.5, 2.0, 7.0], dtype=torch.float32)
+    preds = torch.tensor([2.5, 0.0, 2.0, 8.0], dtype=torch.float16)
+    assert explained_variance(preds, target).dtype == torch.float32
+    metric = ExplainedVariance()
+    metric.update(preds, target)
+    assert metric.compute().dtype == torch.float32
+
+
+def test_explained_variance_non_floating_input_dtype():
+    """Explained variance should fall back to the default dtype for integer inputs."""
+    target = torch.tensor([3, -1, 2, 7])
+    preds = torch.tensor([2, 0, 2, 8])
+    assert explained_variance(preds, target).dtype == torch.get_default_dtype()
+    metric = ExplainedVariance()
+    metric.update(preds, target)
+    assert metric.compute().dtype == torch.get_default_dtype()
