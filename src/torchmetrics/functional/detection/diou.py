@@ -124,4 +124,6 @@ def distance_intersection_over_union(
             " Please install with `pip install torchmetrics[detection]`."
         )
     iou = _diou_update(preds, target, iou_threshold, replacement_val)
+    if not aggregate and (preds.numel() == 0 or target.numel() == 0):
+        return iou.new_zeros(preds.shape[0], target.shape[0])
     return _diou_compute(iou, aggregate)
