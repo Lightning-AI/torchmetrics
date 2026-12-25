@@ -160,3 +160,16 @@ def test_too_low_precision():
         rtol=0.0001,
         atol=1e-2,
     )
+
+
+def test_silent_target():
+    """A silent reference should give -inf dB instead of raising a singular-matrix error."""
+    preds = torch.randn(2, 8000)
+    target = torch.randn(2, 8000)
+    target[1] = 0  # one silent sample must not fail the whole batch
+    sdr = signal_distortion_ratio(preds, target)
+    assert torch.isfinite(sdr[0])
+    assert sdr[1] == float("-inf")
+    # a constant reference becomes silent under zero_mean
+    sdr_const = signal_distortion_ratio(preds, torch.ones_like(preds), zero_mean=True)
+    assert (sdr_const == float("-inf")).all()
