@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from collections.abc import Sequence
+from itertools import accumulate
 from typing import Any, Callable, List, Optional, Tuple, Union, cast
 
 import torch
@@ -154,6 +155,7 @@ class BERTScore(Metric):
     preds_attention_mask: List[Tensor]
     target_input_ids: List[Tensor]
     target_attention_mask: List[Tensor]
+    ref_group_sizes: List[Tensor]
 
     def __init__(
         self,
@@ -195,7 +197,6 @@ class BERTScore(Metric):
         self.baseline_path = baseline_path
         self.baseline_url = baseline_url
         self.truncation = truncation
-        self.ref_group_boundaries: Optional[List[Tuple[int, int]]] = None
 
         if user_tokenizer:
             self.tokenizer = user_tokenizer
@@ -221,6 +222,8 @@ class BERTScore(Metric):
         self.add_state("preds_attention_mask", [], dist_reduce_fx="cat")
         self.add_state("target_input_ids", [], dist_reduce_fx="cat")
         self.add_state("target_attention_mask", [], dist_reduce_fx="cat")
+        # Number of references for each prediction
+        self.add_state("ref_group_sizes", [], dist_reduce_fx="cat")
 
     def update(
         self, preds: Union[str, Sequence[str]], target: Union[str, Sequence[str], Sequence[Sequence[str]]]
@@ -245,8 +248,13 @@ class BERTScore(Metric):
                 f"{len(preds)} and {len(target)}"
             )
 
+        ref_group_boundaries: Optional[List[Tuple[int, int]]] = None
         if isinstance(preds, list) and len(preds) > 0 and isinstance(target, list) and len(target) > 0:
-            preds, target, self.ref_group_boundaries = _preprocess_multiple_references(preds, target)
+            preds, target, ref_group_boundaries = _preprocess_multiple_references(preds, target)
+        if ref_group_boundaries is None:
+            ref_group_sizes = [1] * len(preds)
+        else:
+            ref_group_sizes = [end - start for start, end in ref_group_boundaries]
 
         preds_dict, _ = _preprocess_text(
             preds,
@@ -269,6 +277,9 @@ class BERTScore(Metric):
         self.preds_attention_mask.append(preds_dict["attention_mask"])
         self.target_input_ids.append(target_dict["input_ids"])
         self.target_attention_mask.append(target_dict["attention_mask"])
+        self.ref_group_sizes.append(
+            torch.tensor(ref_group_sizes, dtype=torch.long, device=preds_dict["input_ids"].device)
+        )
 
     def compute(self) -> dict[str, Union[Tensor, List[float], str]]:
         """Calculate BERT scores."""
@@ -303,14 +314,17 @@ class BERTScore(Metric):
             baseline_url=self.baseline_url,
         )
 
+        ref_group_sizes = dim_zero_cat(self.ref_group_sizes).tolist()
         if (
-            self.ref_group_boundaries is not None
+            any(size != 1 for size in ref_group_sizes)
             and isinstance(output_dict["precision"], Tensor)
             and isinstance(output_dict["recall"], Tensor)
             and isinstance(output_dict["f1"], Tensor)
         ):
+            ends = list(accumulate(ref_group_sizes))
+            ref_group_boundaries = list(zip([0, *ends[:-1]], ends))
             output_dict["precision"], output_dict["recall"], output_dict["f1"] = _postprocess_multiple_references(
-                output_dict["precision"], output_dict["recall"], output_dict["f1"], self.ref_group_boundaries
+                output_dict["precision"], output_dict["recall"], output_dict["f1"], ref_group_boundaries
             )
 
         return output_dict
