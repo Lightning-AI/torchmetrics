@@ -350,3 +350,53 @@ def test_bertscore_invalid_references():
     metric = BERTScore()
     with pytest.raises(ValueError, match="Invalid input provided."):
         metric(preds, target)
+
+
+class _WordTokenizer:
+    """Tokenize words to ids, with one id for each new word."""
+
+    def __init__(self) -> None:
+        self.vocab: dict[str, int] = {}
+
+    def __call__(self, sentences: list[str], max_length: int = 8, **_: object) -> dict[str, Tensor]:
+        ids = torch.zeros(len(sentences), max_length, dtype=torch.long)
+        mask = torch.zeros(len(sentences), max_length, dtype=torch.long)
+        for row, sentence in enumerate(sentences):
+            # 1 and 2 stand for the start and end tokens
+            tokens = [1, *(self.vocab.setdefault(word, len(self.vocab) + 3) for word in sentence.split()), 2]
+            ids[row, : len(tokens)] = torch.tensor(tokens)
+            mask[row, : len(tokens)] = 1
+        return {"input_ids": ids, "attention_mask": mask}
+
+
+def _embed_words(model: torch.nn.Module, batch: dict[str, Tensor]) -> Tensor:
+    return model(batch["input_ids"])
+
+
+@pytest.mark.parametrize(
+    "batches",
+    [
+        [(["a cat", "a dog"], [["the cat", "one cat"], ["a big", "a dog", "the dog"]])],
+        [(["a cat"], [["the cat", "one cat"]]), (["a dog"], [["a big", "a dog", "the dog"]])],
+        [(["a cat"], [["the cat", "one cat"]]), (["a dog"], ["a dog"])],
+        [(["a dog"], ["a dog"]), (["a cat"], [["the cat", "one cat"]])],
+        [(["a cat"], [["the cat", "one cat"]]), (["a dog"], [["a dog"]])],
+    ],
+    ids=["one update", "two updates", "then plain string", "plain string first", "then single reference"],
+)
+def test_bertscore_multiple_references_over_updates(batches):
+    """Test that the score of each prediction does not depend on how the data is split into updates."""
+    with torch.random.fork_rng():
+        torch.manual_seed(42)
+        model = torch.nn.Embedding(32, 16)
+    kwargs = {"model": model, "user_tokenizer": _WordTokenizer(), "user_forward_fn": _embed_words, "max_length": 8}
+
+    metric = BERTScore(**kwargs)
+    expected = []
+    for preds, target in batches:
+        metric.update(preds, target)
+        for pred, refs in zip(preds, target):
+            refs = [refs] if isinstance(refs, str) else refs
+            expected.append(max(bert_score([pred], [ref], **kwargs)["f1"].item() for ref in refs))
+
+    assert torch.allclose(metric.compute()["f1"], torch.tensor(expected))
