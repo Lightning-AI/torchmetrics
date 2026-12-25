@@ -171,3 +171,11 @@ def test_integer_input_reduction(metric, reduction):
     result = metric(x, y, reduction=reduction)
     expected = metric(x.float(), y.float(), reduction=reduction)
     assert torch.allclose(result.float(), expected)
+
+
+def test_complex_input_mean_reduction():
+    """Test that the mean reduction keeps the imaginary part of complex inputs."""
+    x = torch.tensor([[1 + 2j, 3 - 1j], [0 + 1j, 2 + 0j]])
+    y = torch.tensor([[1 - 1j, 2 + 2j]])
+    result = pairwise_linear_similarity(x, y, reduction="mean")
+    assert torch.allclose(result, (x @ y.T).mean(dim=-1))

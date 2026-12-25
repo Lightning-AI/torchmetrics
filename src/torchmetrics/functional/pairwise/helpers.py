@@ -53,7 +53,7 @@ def _reduce_distance_matrix(distmat: Tensor, reduction: Optional[str] = None) ->
     """
     if reduction == "mean":
         # the mean is not defined for integer tensors, which integer inputs can produce
-        if not distmat.is_floating_point():
+        if not (distmat.is_floating_point() or distmat.is_complex()):
             distmat = distmat.float()
         return distmat.mean(dim=-1)
     if reduction == "sum":
