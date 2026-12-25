@@ -183,15 +183,18 @@ def signal_distortion_ratio(
             )
         # regular matrix solver
         r = _symmetric_toeplitz(r_0)  # the auto-correlation of the L shifts of `target`
-        try:
-            sol = torch.linalg.solve(r, b)
-        except torch.linalg.LinAlgError:
-            # The system is singular when a reference signal is silent (all zeros, e.g. after
-            # `zero_mean` on a constant signal), which makes its auto-correlation matrix zero.
-            # Fall back to the least-squares solution instead of raising, so a single silent
-            # sample does not fail the whole batch; it yields a coherence of 0 (-inf dB),
-            # matching the `load_diag` behaviour for zero references.
-            sol = torch.linalg.lstsq(r, b.unsqueeze(-1)).solution.squeeze(-1)
+        # A silent reference (all zeros, e.g. after `zero_mean` on a constant signal) has a zero
+        # auto-correlation, so its Toeplitz system is singular and `torch.linalg.solve` would
+        # raise, failing the whole batch. Substitute the identity for those samples and zero
+        # their solution instead, which yields a coherence of 0 (-inf dB), matching the
+        # `load_diag` behaviour for zero references. Masking with tensor ops (rather than
+        # try/except or an lstsq fallback) keeps this TorchScript-compatible and gives the
+        # same result on CPU and CUDA.
+        silent = r_0[..., 0] == 0
+        eye = torch.eye(r.shape[-1], dtype=r.dtype, device=r.device)
+        r = torch.where(silent[..., None, None], eye, r)
+        sol = torch.linalg.solve(r, b)
+        sol = torch.where(silent[..., None], torch.zeros_like(sol), sol)
 
     # compute the coherence
     coh = torch.einsum("...l,...l->...", b, sol)
