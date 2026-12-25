@@ -23,6 +23,23 @@ from torchmetrics.utilities.checks import _check_same_shape
 ALLOWED_MULTIOUTPUT = ("raw_values", "uniform_average", "variance_weighted")
 
 
+def _explained_variance_output_dtype(preds: Tensor, target: Tensor) -> torch.dtype:
+    """Return the dtype the explained variance score should be returned in.
+
+    The states are accumulated in a higher precision (see ``_explained_variance_update``), so the final score is cast
+    back to the promoted dtype of the inputs. Non-floating inputs fall back to the default float dtype.
+
+    This is TorchScript-compatible: ``torch.dtype`` is represented as an ``int`` there, so floating-point inputs are
+    detected with ``Tensor.is_floating_point()`` instead of ``torch.dtype.is_floating_point``, and the default dtype is
+    read from a tensor instead of calling ``torch.get_default_dtype()``.
+
+    """
+    dtype = torch.promote_types(preds.dtype, target.dtype)
+    if preds.is_floating_point() or target.is_floating_point():
+        return dtype
+    return torch.empty(0, device=preds.device).dtype
+
+
 def _explained_variance_update(preds: Tensor, target: Tensor) -> tuple[int, Tensor, Tensor, Tensor, Tensor]:
     """Update and returns variables required to compute Explained Variance. Checks for same shape of input tensors.
 
@@ -32,6 +49,12 @@ def _explained_variance_update(preds: Tensor, target: Tensor) -> tuple[int, Tens
 
     """
     _check_same_shape(preds, target)
+
+    # Accumulate in float64 where available (float32 on MPS) so that subtracting a large mean
+    # from the mean of squares does not erase the variance of the target (catastrophic cancellation).
+    dtype = torch.float32 if preds.device.type == "mps" else torch.float64
+    preds = preds.to(dtype)
+    target = target.to(dtype)
 
     num_obs = preds.size(0)
     sum_error = torch.sum(target - preds, dim=0)
@@ -72,7 +95,7 @@ def _explained_variance_compute(
         >>> preds = torch.tensor([[0, 2], [-1, 2], [8, -5]])
         >>> num_obs, sum_error, ss_error, sum_target, ss_target = _explained_variance_update(preds, target)
         >>> _explained_variance_compute(num_obs, sum_error, ss_error, sum_target, ss_target, multioutput='raw_values')
-        tensor([0.9677, 1.0000])
+        tensor([0.9677, 1.0000], dtype=torch.float64)
 
     """
     diff_avg = sum_error / num_obs
@@ -132,7 +155,7 @@ def explained_variance(
     if multioutput not in ALLOWED_MULTIOUTPUT:
         raise ValueError(f"Invalid input to argument `multioutput`. Choose one of the following: {ALLOWED_MULTIOUTPUT}")
     num_obs, sum_error, sum_squared_error, sum_target, sum_squared_target = _explained_variance_update(preds, target)
-    return _explained_variance_compute(
+    score = _explained_variance_compute(
         num_obs,
         sum_error,
         sum_squared_error,
@@ -140,3 +163,4 @@ def explained_variance(
         sum_squared_target,
         multioutput,
     )
+    return score.to(_explained_variance_output_dtype(preds, target))

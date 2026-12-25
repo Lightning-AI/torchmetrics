@@ -14,12 +14,14 @@
 from collections.abc import Sequence
 from typing import Any, Optional, Union
 
+import torch
 from torch import Tensor, tensor
 from typing_extensions import Literal
 
 from torchmetrics.functional.regression.explained_variance import (
     ALLOWED_MULTIOUTPUT,
     _explained_variance_compute,
+    _explained_variance_output_dtype,
     _explained_variance_update,
 )
 from torchmetrics.metric import Metric
@@ -107,6 +109,7 @@ class ExplainedVariance(Metric):
                 f"Invalid input to argument `multioutput`. Choose one of the following: {ALLOWED_MULTIOUTPUT}"
             )
         self.multioutput = multioutput
+        self.orig_dtype: torch.dtype = torch.get_default_dtype()
         self.add_state("sum_error", default=tensor(0.0), dist_reduce_fx="sum")
         self.add_state("sum_squared_error", default=tensor(0.0), dist_reduce_fx="sum")
         self.add_state("sum_target", default=tensor(0.0), dist_reduce_fx="sum")
@@ -118,6 +121,7 @@ class ExplainedVariance(Metric):
         num_obs, sum_error, sum_squared_error, sum_target, sum_squared_target = _explained_variance_update(
             preds, target
         )
+        self.orig_dtype = _explained_variance_output_dtype(preds, target)
         self.num_obs = self.num_obs + num_obs
         self.sum_error = self.sum_error + sum_error
         self.sum_squared_error = self.sum_squared_error + sum_squared_error
@@ -133,7 +137,7 @@ class ExplainedVariance(Metric):
             self.sum_target,
             self.sum_squared_target,
             self.multioutput,
-        )
+        ).to(self.orig_dtype)
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None
