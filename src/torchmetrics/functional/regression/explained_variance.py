@@ -27,11 +27,17 @@ def _explained_variance_output_dtype(preds: Tensor, target: Tensor) -> torch.dty
     """Return the dtype the explained variance score should be returned in.
 
     The states are accumulated in a higher precision (see ``_explained_variance_update``), so the final score is cast
-    back to the promoted dtype of the inputs. Non-floating inputs fall back to ``torch.get_default_dtype()``.
+    back to the promoted dtype of the inputs. Non-floating inputs fall back to the default float dtype.
+
+    This is TorchScript-compatible: ``torch.dtype`` is represented as an ``int`` there, so floating-point inputs are
+    detected with ``Tensor.is_floating_point()`` instead of ``torch.dtype.is_floating_point``, and the default dtype is
+    read from a tensor instead of calling ``torch.get_default_dtype()``.
 
     """
     dtype = torch.promote_types(preds.dtype, target.dtype)
-    return dtype if dtype.is_floating_point else torch.get_default_dtype()
+    if preds.is_floating_point() or target.is_floating_point():
+        return dtype
+    return torch.empty(0, device=preds.device).dtype
 
 
 def _explained_variance_update(preds: Tensor, target: Tensor) -> tuple[int, Tensor, Tensor, Tensor, Tensor]:
