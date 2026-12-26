@@ -31,6 +31,10 @@ from torchmetrics.utilities.imports import (
     _PYCOCOTOOLS_GREATER_EQUAL_2_0_9,
 )
 
+# Match the float64 grids in pycocotools.cocoeval.Params.setDetParams.
+_COCO_DEFAULT_IOU_THRESHOLDS = tuple(np.linspace(0.5, 0.95, 10).tolist())
+_COCO_DEFAULT_RECALL_THRESHOLDS = tuple(np.linspace(0.0, 1.0, 101).tolist())
+
 if not (_PYCOCOTOOLS_AVAILABLE or _FASTER_COCO_EVAL_AVAILABLE):
     __doctest_skip__ = [
         "CocoBackend.tm_to_coco",

@@ -20,7 +20,12 @@ import torch
 import torch.distributed as dist
 from torch import IntTensor, Tensor
 
-from torchmetrics.detection.helpers import _fix_empty_tensors, _input_validator
+from torchmetrics.detection.helpers import (
+    _COCO_DEFAULT_IOU_THRESHOLDS,
+    _COCO_DEFAULT_RECALL_THRESHOLDS,
+    _fix_empty_tensors,
+    _input_validator,
+)
 from torchmetrics.metric import Metric
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE, _PYCOCOTOOLS_AVAILABLE, _TORCHVISION_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -338,8 +343,8 @@ class MeanAveragePrecision(Metric):
         if box_format not in allowed_box_formats:
             raise ValueError(f"Expected argument `box_format` to be one of {allowed_box_formats} but got {box_format}")
         self.box_format = box_format
-        self.iou_thresholds = iou_thresholds or torch.linspace(0.5, 0.95, round((0.95 - 0.5) / 0.05) + 1).tolist()
-        self.rec_thresholds = rec_thresholds or torch.linspace(0.0, 1.00, round(1.00 / 0.01) + 1).tolist()
+        self.iou_thresholds = iou_thresholds or list(_COCO_DEFAULT_IOU_THRESHOLDS)
+        self.rec_thresholds = rec_thresholds or list(_COCO_DEFAULT_RECALL_THRESHOLDS)
         max_det_threshold, _ = torch.sort(IntTensor(max_detection_thresholds or [1, 10, 100]))
         self.max_detection_thresholds = max_det_threshold.tolist()
         if iou_type not in allowed_iou_types:
@@ -621,7 +626,7 @@ class MeanAveragePrecision(Metric):
 
     @staticmethod
     def _find_best_gt_match(
-        threshold: int, gt_matches: Tensor, idx_iou: float, gt_ignore: Tensor, ious: Tensor, idx_det: int
+        threshold: float, gt_matches: Tensor, idx_iou: float, gt_ignore: Tensor, ious: Tensor, idx_det: int
     ) -> int:
         """Return id of best ground truth match with current detection.
 

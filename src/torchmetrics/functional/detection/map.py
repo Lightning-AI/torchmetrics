@@ -18,6 +18,8 @@ import torch
 from torch import Tensor
 
 from torchmetrics.detection.helpers import (
+    _COCO_DEFAULT_IOU_THRESHOLDS,
+    _COCO_DEFAULT_RECALL_THRESHOLDS,
     CocoBackend,
     _calculate_map_with_coco,
     _get_safe_item_values,
@@ -153,14 +155,14 @@ def mean_average_precision(
         ... ]
         >>> result = mean_average_precision(preds, target, iou_type="segm")
         >>> print(f"mAP: {result['map']:.4f}, mAP@0.5: {result['map_50']:.4f}")
-        mAP: 0.2000, mAP@0.5: 1.0000
+        mAP: 0.3000, mAP@0.5: 1.0000
 
     """
-    iou_thresholds = iou_thresholds or torch.linspace(0.5, 0.95, round((0.95 - 0.5) / 0.05) + 1).tolist()
+    iou_thresholds = iou_thresholds or list(_COCO_DEFAULT_IOU_THRESHOLDS)
     max_detection_thresholds = torch.sort(torch.tensor(max_detection_thresholds or [1, 10, 100], dtype=torch.int))[
         0
     ].tolist()
-    rec_thresholds = rec_thresholds or torch.linspace(0.0, 1.00, round(1.00 / 0.01) + 1).tolist()
+    rec_thresholds = rec_thresholds or list(_COCO_DEFAULT_RECALL_THRESHOLDS)
 
     iou_type = _validate_iou_type_arg(iou_type)
     _input_validator(preds, target, iou_type=iou_type)
