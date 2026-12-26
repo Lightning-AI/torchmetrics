@@ -183,20 +183,31 @@ def _is_cjk_char(char: str) -> bool:
     )
 
 
+def _is_variation_selector(char: str) -> bool:
+    """Invisible characters that select a glyph for the previous character, e.g. the emoji form of a symbol."""
+    return 0xFE00 <= ord(char) <= 0xFE0F or 0xE0100 <= ord(char) <= 0xE01EF
+
+
 def _default_normalizer(text: str) -> str:
     """Lowercase the text and replace everything except letters, combining marks and digits with spaces.
 
     Letters, combining marks and digits of every script are kept (rouge-score keeps only ``[a-z0-9]``, which removes
     all text in Devanagari, Arabic, Cyrillic, CJK, ...). The text is normalized to NFC first, so that composed and
     decomposed spellings match, and Han characters and kana are separated by spaces, since these scripts are written
-    without spaces between words. For ASCII text the result is the same as ``re.sub(r"[^a-z0-9]+", " ", text.lower())``.
+    without spaces between words. Combining marks are kept only after a letter or digit, so that the invisible parts of
+    an emoji are not counted as words. For ASCII text the tokens are the same as with
+    ``re.sub(r"[^a-z0-9]+", " ", text.lower())``.
 
     """
     chars: List[str] = []
     for char in unicodedata.normalize("NFC", text.lower()):
-        if char in _JOINERS:
-            chars.append(char if chars and chars[-1] != " " else " ")
-        elif unicodedata.category(char)[0] not in "LMN":
+        category = unicodedata.category(char)
+        if _is_variation_selector(char):
+            continue
+        if char in _JOINERS or category in ("Mn", "Mc"):
+            if chars and chars[-1] != " ":
+                chars.append(char)
+        elif category[0] not in "LN":
             chars.append(" ")
         elif _is_cjk_char(char):
             chars.extend((" ", char, " "))

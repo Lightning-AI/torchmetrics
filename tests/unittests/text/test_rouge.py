@@ -402,6 +402,28 @@ def test_rouge_default_normalizer_scripts():
     assert _default_normalizer("\u200c a").split() == ["a"]
 
 
+def test_rouge_emoji_are_not_words():
+    """Different emoji used to match, because the invisible variation selector after them was kept as a word."""
+    result = rouge_score("rain \u2600\ufe0f", "train \u2708\ufe0f", rouge_keys="rouge1")
+    assert result["rouge1_fmeasure"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("\u2600\ufe0f", []),  # sun
+        ("\u2600\ufe0fhello\u2600\ufe0f", ["hello"]),
+        ("press 1\ufe0f\u20e3 now", ["press", "1", "now"]),  # keycap digit
+        ("\u2764\ufe0f\u200d\U0001f525 hot", ["hot"]),  # emoji joined with a ZWJ
+        ("a \u25cc\u0301 b", ["a", "b"]),  # accent on a symbol
+        ("\u845b\U000e0100\u57ce", ["\u845b", "\u57ce"]),  # Han character with a variation selector
+    ],
+)
+def test_rouge_default_normalizer_drops_marks_without_a_letter(text, expected):
+    """Marks and joiners that do not follow a letter or digit are not words and do not change the next word."""
+    assert _default_normalizer(text).split() == expected
+
+
 def test_rouge_default_normalizer_matches_ascii_regex():
     """For ASCII text the default normalizer gives the same tokens as rouge-score's ``[a-z0-9]`` normalization."""
     rng = random.Random(0)  # noqa: S311
