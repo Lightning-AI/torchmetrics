@@ -20,6 +20,7 @@ from typing_extensions import Literal
 
 from torchmetrics.functional.retrieval.err import retrieval_expected_reciprocal_rank
 from torchmetrics.retrieval.base import RetrievalMetric
+from torchmetrics.utilities.checks import _check_retrieval_inputs
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
 
@@ -80,8 +81,10 @@ class RetrievalExpectedReciprocalRank(RetrievalMetric):
         ValueError:
             If ``top_k`` is not ``None`` or an integer greater than 0.
         ValueError:
-            If ``max_grade`` is not ``None`` or an integer greater than 0, or is ``None`` when ``target`` is not
-            boolean.
+            If ``max_grade`` is not ``None`` or an integer greater than 0, is ``None`` when ``target`` is not
+            boolean, or is smaller than the maximum filtered ``target`` value.
+        ValueError:
+            If filtered ``target`` contains negative values.
 
     Example:
         >>> from torch import tensor
@@ -127,9 +130,30 @@ class RetrievalExpectedReciprocalRank(RetrievalMetric):
 
     def update(self, preds: Tensor, target: Tensor, indexes: Tensor) -> None:
         """Check inputs and accumulate state."""
+        if indexes is None:
+            raise ValueError("Argument `indexes` cannot be None")
         if self.max_grade is None and target.dtype != torch.bool:
             raise ValueError("`max_grade` must be provided for non-boolean `target` tensors.")
-        super().update(preds, target, indexes)
+
+        indexes, preds, target = _check_retrieval_inputs(
+            indexes,
+            preds,
+            target,
+            allow_non_binary_target=self.allow_non_binary_target,
+            ignore_index=self.ignore_index,
+        )
+
+        if target.min() < 0:
+            raise ValueError("`target` must contain only non-negative relevance grades")
+
+        effective_max_grade = 1 if self.max_grade is None else self.max_grade
+        target_max = target.max().item()
+        if effective_max_grade < target_max:
+            raise ValueError(f"`max_grade` ({effective_max_grade}) must be >= max value in `target` ({target_max})")
+
+        self.indexes.append(indexes)
+        self.preds.append(preds)
+        self.target.append(target)
 
     def _metric(self, preds: Tensor, target: Tensor) -> Tensor:
         effective_max_grade = 1 if self.max_grade is None else self.max_grade

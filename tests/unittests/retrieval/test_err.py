@@ -265,3 +265,40 @@ def test_err_validation_errors():
 
     with pytest.raises(ValueError, match="`max_grade` has to be a positive integer or None"):
         RetrievalExpectedReciprocalRank(max_grade=-1)
+
+
+def test_err_class_update_validates_target_range():
+    """Verify class update validates filtered target bounds before appending state."""
+    preds = torch.tensor([0.9, 0.1])
+    indexes = torch.tensor([0, 0])
+
+    # Targets summing to zero must still be rejected instead of hitting the empty-target branch in compute().
+    metric_neg = RetrievalExpectedReciprocalRank(max_grade=1)
+    with pytest.raises(ValueError, match="`target` must contain only non-negative relevance grades"):
+        metric_neg(preds, torch.tensor([1, -1]), indexes=indexes)
+    assert metric_neg.indexes == []
+    assert metric_neg.preds == []
+    assert metric_neg.target == []
+
+    metric_pos_action = RetrievalExpectedReciprocalRank(max_grade=1, empty_target_action="pos")
+    with pytest.raises(ValueError, match="`target` must contain only non-negative relevance grades"):
+        metric_pos_action(preds, torch.tensor([2, -2]), indexes=indexes)
+    assert metric_pos_action.indexes == []
+    assert metric_pos_action.preds == []
+    assert metric_pos_action.target == []
+
+    metric_oob = RetrievalExpectedReciprocalRank(max_grade=1)
+    with pytest.raises(ValueError, match=r"`max_grade` .* must be >= max value in `target`"):
+        metric_oob(preds, torch.tensor([2, 0]), indexes=indexes)
+    assert metric_oob.indexes == []
+    assert metric_oob.preds == []
+    assert metric_oob.target == []
+
+    # Ignored sentinel values must be filtered out before range validation.
+    metric_ignored = RetrievalExpectedReciprocalRank(max_grade=2, ignore_index=-100)
+    res = metric_ignored(
+        torch.tensor([0.8, 0.5, 0.2]),
+        torch.tensor([-100, 2, 0]),
+        indexes=torch.tensor([0, 0, 0]),
+    )
+    assert torch.allclose(res, torch.tensor(0.75))
