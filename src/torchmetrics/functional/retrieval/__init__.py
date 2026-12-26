@@ -13,6 +13,7 @@
 # limitations under the License.
 from torchmetrics.functional.retrieval.auroc import retrieval_auroc
 from torchmetrics.functional.retrieval.average_precision import retrieval_average_precision
+from torchmetrics.functional.retrieval.err import retrieval_expected_reciprocal_rank
 from torchmetrics.functional.retrieval.fall_out import retrieval_fall_out
 from torchmetrics.functional.retrieval.hit_rate import retrieval_hit_rate
 from torchmetrics.functional.retrieval.ndcg import retrieval_normalized_dcg
@@ -25,6 +26,7 @@ from torchmetrics.functional.retrieval.reciprocal_rank import retrieval_reciproc
 __all__ = [
     "retrieval_auroc",
     "retrieval_average_precision",
+    "retrieval_expected_reciprocal_rank",
     "retrieval_fall_out",
     "retrieval_hit_rate",
     "retrieval_normalized_dcg",
