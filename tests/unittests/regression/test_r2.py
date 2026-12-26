@@ -165,6 +165,18 @@ def test_near_constant_target(scale):
     assert r2_score(preds=y_pred, target=y_true).item() == pytest.approx(expected, rel=1e-5)
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.float32, torch.float64])
+def test_r2_weighted_correction_before_cast(dtype):
+    """The squared mean difference can overflow float16 even when the weighted correction fits."""
+    target = torch.tensor([-150, 150], dtype=dtype)
+    preds = torch.zeros_like(target)
+    metric = R2Score()
+    metric.update(preds[:1], target[:1])
+    metric.update(preds[1:], target[1:])
+    assert metric.compute() == r2_score(preds, target) == 0
+    assert metric.target_sum_squared_deviation.dtype == dtype
+
+
 @pytest.mark.parametrize("offset", [0.0, 2**30])
 @pytest.mark.parametrize("stateful", [False, True])
 def test_r2_translation_invariance(offset, stateful):

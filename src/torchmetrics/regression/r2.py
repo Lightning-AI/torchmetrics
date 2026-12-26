@@ -14,7 +14,7 @@
 from collections.abc import Sequence
 from typing import Any, Optional, Union
 
-from torch import Tensor, tensor
+from torch import Tensor, float16, tensor
 
 from torchmetrics.functional.regression.r2 import _r2_centered_moments, _r2_score_compute, _r2_score_update
 from torchmetrics.metric import Metric
@@ -162,10 +162,13 @@ class R2Score(Metric):
         total = self.total + incoming_state["total"]
         weight = incoming_state["total"].to(self.target_mean.dtype) / total
         delta = incoming_state["target_mean"] - self.target_mean
+        # The square can overflow float16 before the merge weight brings it back into range.
+        delta_for_square = delta.float() if delta.dtype == float16 else delta
+        correction = delta_for_square.square() * (self.total * weight)
         self.target_sum_squared_deviation = (
             self.target_sum_squared_deviation
             + incoming_state["target_sum_squared_deviation"]
-            + delta.square() * (self.total * weight)
+            + correction.to(delta.dtype)
         )
         self.target_mean = self.target_mean + delta * weight
         self.sum_squared_error = self.sum_squared_error + incoming_state["sum_squared_error"]
