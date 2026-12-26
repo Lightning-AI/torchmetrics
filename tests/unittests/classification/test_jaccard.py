@@ -313,7 +313,7 @@ class TestMultilabelJaccardIndex(MetricTester):
         )
 
     @pytest.mark.parametrize("average", ["macro", "micro", "weighted", None])
-    @pytest.mark.parametrize("ignore_index", [None, -1])
+    @pytest.mark.parametrize("ignore_index", [None, -1, 0])
     @pytest.mark.parametrize("zero_division", [0, 1])
     def test_multilabel_jaccard_index_functional(self, inputs, ignore_index, average, zero_division):
         """Test functional implementation of metric."""
