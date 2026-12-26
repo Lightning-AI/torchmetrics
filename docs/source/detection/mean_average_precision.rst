@@ -9,6 +9,8 @@
 Mean-Average-Precision (mAP)
 ############################
 
+Both interfaces use the same float64 IoU and recall threshold defaults as ``pycocotools``.
+
 Module Interface
 ________________
 

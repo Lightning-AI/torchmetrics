@@ -20,6 +20,8 @@ from torch import distributed as dist
 from typing_extensions import Literal
 
 from torchmetrics.detection.helpers import (
+    _COCO_DEFAULT_IOU_THRESHOLDS,
+    _COCO_DEFAULT_RECALL_THRESHOLDS,
     CocoBackend,
     _calculate_map_with_coco,
     _get_safe_item_values,
@@ -56,7 +58,7 @@ class MeanAveragePrecision(Metric):
     where :math:`AP_i` is the average precision for class :math:`i` and :math:`n` is the number of classes. The average
     precision is defined as the area under the precision-recall curve. For object detection the recall and precision are
     defined based on the intersection of union (IoU) between the predicted bounding boxes and the ground truth bounding
-    boxes e.g. if two boxes have an IoU > t (with t being some threshold) they are considered a match and therefore
+    boxes e.g. if two boxes have an IoU >= t (with t being some threshold) they are considered a match and therefore
     considered a true positive. The precision is then defined as the number of true positives divided by the number of
     all detected boxes and the recall is defined as the number of true positives divided by the number of all ground
     boxes.
@@ -294,20 +296,20 @@ class MeanAveragePrecision(Metric):
         >>> from pprint import pprint
         >>> pprint(metric.compute())
         {'classes': tensor(0, dtype=torch.int32),
-         'map': tensor(0.2000),
+         'map': tensor(0.3000),
          'map_50': tensor(1.),
          'map_75': tensor(0.),
          'map_large': tensor(-1.),
          'map_medium': tensor(-1.),
          'map_per_class': tensor(-1.),
-         'map_small': tensor(0.2000),
-         'mar_1': tensor(0.2000),
-         'mar_10': tensor(0.2000),
-         'mar_100': tensor(0.2000),
+         'map_small': tensor(0.3000),
+         'mar_1': tensor(0.3000),
+         'mar_10': tensor(0.3000),
+         'mar_100': tensor(0.3000),
          'mar_100_per_class': tensor(-1.),
          'mar_large': tensor(-1.),
          'mar_medium': tensor(-1.),
-         'mar_small': tensor(0.2000)}
+         'mar_small': tensor(0.3000)}
 
     """
 
@@ -379,13 +381,13 @@ class MeanAveragePrecision(Metric):
             raise ValueError(
                 f"Expected argument `iou_thresholds` to either be `None` or a list of floats but got {iou_thresholds}"
             )
-        self.iou_thresholds = iou_thresholds or torch.linspace(0.5, 0.95, round((0.95 - 0.5) / 0.05) + 1).tolist()
+        self.iou_thresholds = iou_thresholds or list(_COCO_DEFAULT_IOU_THRESHOLDS)
 
         if rec_thresholds is not None and not isinstance(rec_thresholds, list):
             raise ValueError(
                 f"Expected argument `rec_thresholds` to either be `None` or a list of floats but got {rec_thresholds}"
             )
-        self.rec_thresholds = rec_thresholds or torch.linspace(0.0, 1.00, round(1.00 / 0.01) + 1).tolist()
+        self.rec_thresholds = rec_thresholds or list(_COCO_DEFAULT_RECALL_THRESHOLDS)
 
         if max_detection_thresholds is not None and not isinstance(max_detection_thresholds, list):
             raise ValueError(

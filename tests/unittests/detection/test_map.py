@@ -24,11 +24,13 @@ import pytest
 import torch
 from lightning_utilities import apply_to_collection
 from pycocotools.coco import COCO
-from pycocotools.cocoeval import COCOeval
+from pycocotools.cocoeval import COCOeval, Params
+from pycocotools.mask import encode
 from torch import IntTensor, Tensor
 
-from torchmetrics.detection.mean_ap import MeanAveragePrecision
-from torchmetrics.functional.detection.map import mean_average_precision
+from torchmetrics.detection import MeanAveragePrecision
+from torchmetrics.detection._mean_ap import MeanAveragePrecision as LegacyMeanAveragePrecision
+from torchmetrics.functional.detection import mean_average_precision
 from torchmetrics.utilities.imports import (
     _FASTER_COCO_EVAL_AVAILABLE,
     _PYCOCOTOOLS_AVAILABLE,
@@ -40,6 +42,98 @@ from unittests.detection import _DETECTION_BBOX, _DETECTION_SEGM, _DETECTION_VAL
 def _skip_if_faster_coco_eval_missing(backend):
     if backend == "faster_coco_eval" and not _FASTER_COCO_EVAL_AVAILABLE:
         pytest.skip("test requires that faster_coco_eval is installed")
+
+
+@pytest.mark.parametrize("api", ["forward", "compute", "functional"])
+@pytest.mark.parametrize("backend", ["pycocotools", "faster_coco_eval"])
+@pytest.mark.parametrize("iou_type", ["bbox", "segm"])
+@pytest.mark.parametrize(
+    ("width", "num_matches", "num_targets", "expected_map"),
+    [
+        pytest.param(5, 3, 5, 61 / 101, id="recall-0.6"),
+        pytest.param(3, 1, 1, 0.3, id="iou-0.6"),
+        pytest.param(4, 1, 1, 0.7, id="iou-0.8"),
+        pytest.param(5, 1, 1, 1.0, id="perfect"),
+    ],
+)
+def test_map_default_threshold_boundaries(api, backend, iou_type, width, num_matches, num_targets, expected_map):
+    """Compare default threshold handling with an independent COCO evaluation."""
+    _skip_if_faster_coco_eval_missing(backend)
+    fields = []
+    for count, size in [(num_targets, 5), (num_matches, width)]:
+        boxes = [[0, 2 * i, size, 1] for i in range(count)]
+        masks = torch.zeros((count, 2 * num_targets, 5), dtype=torch.bool)
+        for i in range(count):
+            masks[i, 2 * i, :size] = True
+        fields.append((boxes, masks))
+    (gt_boxes, gt_masks), (dt_boxes, dt_masks) = fields
+    target = [{"boxes": torch.tensor(gt_boxes), "masks": gt_masks, "labels": torch.ones(num_targets, dtype=torch.long)}]
+    preds = [
+        {
+            "boxes": torch.tensor(dt_boxes),
+            "masks": dt_masks,
+            "labels": torch.ones(num_matches, dtype=torch.long),
+            "scores": torch.linspace(1.0, 0.5, num_matches),
+        }
+    ]
+
+    gt = COCO()
+    gt.dataset = {
+        "info": {},
+        "images": [{"id": 1, "height": 2 * num_targets, "width": 5}],
+        "categories": [{"id": 1, "name": "object"}],
+        "annotations": [
+            {
+                "id": i,
+                "image_id": 1,
+                "category_id": 1,
+                "iscrowd": 0,
+                "bbox": box,
+                "area": 5,
+                "segmentation": encode(np.asfortranarray(mask.numpy())),
+            }
+            for i, (box, mask) in enumerate(zip(gt_boxes, gt_masks), start=1)
+        ],
+    }
+    dt = [{"image_id": 1, "category_id": 1, "score": score} for score in preds[0]["scores"].tolist()]
+    for item, box, mask in zip(dt, dt_boxes, dt_masks):
+        if iou_type == "bbox":
+            item["bbox"] = box
+        else:
+            item["segmentation"] = encode(np.asfortranarray(mask.numpy()))
+    gt.createIndex()
+    reference = COCOeval(gt, gt.loadRes(dt), iou_type)
+    reference.evaluate()
+    reference.accumulate()
+    reference.summarize()
+
+    kwargs = {"backend": backend, "iou_type": iou_type, "box_format": "xywh"}
+    if api == "functional":
+        result = mean_average_precision(preds, target, **kwargs)
+    else:
+        metric = MeanAveragePrecision(**kwargs)
+        if api == "forward":
+            result = metric(preds, target)
+        else:
+            metric.update(preds, target)
+            result = metric.compute()
+    assert reference.stats[0] == pytest.approx(expected_map, abs=1e-6, rel=0)
+    assert result["map"].item() == pytest.approx(reference.stats[0], abs=1e-6, rel=0)
+
+
+@pytest.mark.parametrize("metric_class", [MeanAveragePrecision, LegacyMeanAveragePrecision])
+def test_map_default_threshold_configuration(metric_class):
+    """Compare both stored threshold grids with COCO's exact float64 values after a round trip."""
+    params = Params("bbox")
+    metric = metric_class()
+    buffer = io.BytesIO()
+    torch.save(metric.to("cpu").half(), buffer)
+    buffer.seek(0)
+    restored = torch.load(buffer, weights_only=False)
+    assert restored.iou_thresholds == params.iouThrs.tolist()
+    assert restored.rec_thresholds == params.recThrs.tolist()
+    assert "iou_thresholds" not in metric.state_dict()
+    assert "rec_thresholds" not in metric.state_dict()
 
 
 def _generate_coco_inputs(iou_type):
