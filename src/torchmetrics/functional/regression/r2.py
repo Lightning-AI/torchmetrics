@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from typing import Union
+from typing import Optional, Union
 
 import torch
 from torch import Tensor
@@ -44,6 +44,16 @@ def _r2_score_update(preds: Tensor, target: Tensor) -> tuple[Tensor, Tensor, Ten
     return sum_squared_obs, sum_obs, rss, target.size(0)
 
 
+def _r2_centered_moments(target: Tensor) -> tuple[Tensor, Tensor]:
+    """Center relative to a sample so repeated values give an exact zero sum of squares."""
+    if not target.is_floating_point():
+        target = target.float()
+    origin = target[:1]
+    offsets = target - origin
+    mean_offset = offsets.mean(dim=0)
+    return origin.squeeze(0) + mean_offset, (offsets - mean_offset).square().sum(dim=0)
+
+
 def _r2_score_compute(
     sum_squared_obs: Tensor,
     sum_obs: Tensor,
@@ -51,6 +61,7 @@ def _r2_score_compute(
     num_obs: Union[int, Tensor],
     adjusted: int = 0,
     multioutput: str = "uniform_average",
+    tss: Optional[Tensor] = None,
 ) -> Tensor:
     """Compute R2 score.
 
@@ -65,6 +76,7 @@ def _r2_score_compute(
             * `'raw_values'` returns full set of scores
             * `'uniform_average'` scores are uniformly averaged
             * `'variance_weighted'` scores are weighted by their individual variances
+        tss: Total sum of squares computed from centered observations, if available.
 
     Example:
         >>> target = torch.tensor([[0.5, 1], [-1, 1], [7, -6]])
@@ -77,12 +89,13 @@ def _r2_score_compute(
     if num_obs < 2:
         raise ValueError("Needs at least two samples to calculate r2 score.")
 
-    mean_obs = sum_obs / num_obs
-    tss = sum_squared_obs - sum_obs * mean_obs
+    if tss is None:
+        mean_obs = sum_obs / num_obs
+        tss = sum_squared_obs - sum_obs * mean_obs
 
-    # Account for near constant targets
-    cond_rss = ~torch.isclose(rss, torch.zeros_like(rss), atol=1e-4)
-    cond_tss = ~torch.isclose(tss, torch.zeros_like(tss), atol=1e-4)
+    cond_rss = rss != 0
+    # Keep non-finite results visible and use the fallback only for zero spread.
+    cond_tss = (tss > 0) | ~torch.isfinite(tss)
     cond = cond_rss & cond_tss
 
     raw_scores = torch.ones_like(rss)
@@ -137,6 +150,8 @@ def r2_score(
     where the parameter :math:`k` (the number of independent regressors) should
     be provided as the ``adjusted`` argument.
 
+    For constant targets, the score is 1 for perfect predictions and 0 otherwise.
+
     Args:
         preds: estimated labels
         target: ground truth labels
@@ -171,4 +186,5 @@ def r2_score(
 
     """
     sum_squared_obs, sum_obs, rss, num_obs = _r2_score_update(preds, target)
-    return _r2_score_compute(sum_squared_obs, sum_obs, rss, num_obs, adjusted, multioutput)
+    _, tss = _r2_centered_moments(target)
+    return _r2_score_compute(sum_squared_obs, sum_obs, rss, num_obs, adjusted, multioutput, tss=tss)
