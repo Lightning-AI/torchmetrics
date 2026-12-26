@@ -786,7 +786,7 @@ def _multilabel_precision_recall_curve_format(
     """Convert all input to the right format.
 
     - flattens additional dimensions
-    - Mask all datapoints that should be ignored with negative values
+    - Mark ignored targets with a negative value for binned curves
     - Applies sigmoid if pred tensor not in [0,1] range
     - Format thresholds arg to be a tensor
 
@@ -798,12 +798,8 @@ def _multilabel_precision_recall_curve_format(
 
     thresholds = _adjust_threshold_arg(thresholds, preds.device)
     if ignore_index is not None and thresholds is not None:
-        preds = preds.clone()
-        target = target.clone()
-        # Make sure that when we map, it will always result in a negative number that we can filter away
-        idx = target == ignore_index
-        preds[idx] = -4 * num_labels * (len(thresholds) if thresholds is not None else 1)
-        target[idx] = -4 * num_labels * (len(thresholds) if thresholds is not None else 1)
+        # Mark ignored targets in a signed dtype, independently of the prediction dtype and number of bins.
+        target = target.long().masked_fill(target == ignore_index, -1)
 
     return preds, target, thresholds
 
@@ -828,7 +824,7 @@ def _multilabel_precision_recall_curve_update(
     unique_mapping = preds_t + 2 * target.long().unsqueeze(-1)
     unique_mapping += 4 * torch.arange(num_labels, device=preds.device).unsqueeze(0).unsqueeze(-1)
     unique_mapping += 4 * num_labels * torch.arange(len_t, device=preds.device)
-    unique_mapping = unique_mapping[unique_mapping >= 0]
+    unique_mapping = unique_mapping[target >= 0].flatten()
     bins = _bincount(unique_mapping, minlength=4 * num_labels * len_t)
     return bins.reshape(len_t, num_labels, 2, 2)
 

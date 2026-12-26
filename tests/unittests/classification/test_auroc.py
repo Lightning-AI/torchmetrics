@@ -436,6 +436,26 @@ class TestMultilabelAUROC(MetricTester):
 
 
 @pytest.mark.parametrize(
+    ("pred_dtype", "target_dtype", "ignore_index", "num_labels", "thresholds"),
+    [(torch.float16, torch.long, -1, 20, 1000), (torch.float32, torch.uint8, 255, 2, 8)],
+)
+def test_multilabel_auroc_binned_ignore_index(pred_dtype, target_dtype, ignore_index, num_labels, thresholds):
+    """Ignored entries must be excluded per label even when the mask value would overflow the input dtype."""
+    preds = torch.tensor([[0.25, 1.0], [0.75, 0.75], [1.0, 0.5], [0.5, 0.25]], dtype=pred_dtype)
+    target = torch.tensor([[0, ignore_index], [1, 0], [ignore_index, 1], [0, 0]], dtype=target_dtype)
+    preds, target = preds.repeat(1, num_labels // 2), target.repeat(1, num_labels // 2)
+    # The positive ranks above both negatives in even columns, and above one of two in odd columns.
+    expected = torch.tensor([1.0, 0.5]).repeat(num_labels // 2)
+    kwargs = {"num_labels": num_labels, "average": None, "thresholds": thresholds, "ignore_index": ignore_index}
+
+    torch.testing.assert_close(multilabel_auroc(preds, target, **kwargs), expected)
+    metric = MultilabelAUROC(**kwargs)
+    metric.update(preds[:2], target[:2])
+    metric.update(preds[2:], target[2:])
+    torch.testing.assert_close(metric.compute(), expected)
+
+
+@pytest.mark.parametrize(
     "metric",
     [
         BinaryAUROC,
