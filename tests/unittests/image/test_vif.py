@@ -78,3 +78,75 @@ class TestVIF(MetricTester):
             reference_metric=partial(_reference_sewar_vif, reduction=reduction),
             metric_args={"reduction": reduction},
         )
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("scale", [1.0, 255.0])
+def test_vif_half_precision(dtype, scale):
+    """Test that VIF handles float16 and bfloat16 inputs without NaNs or precision loss."""
+    gen = torch.Generator().manual_seed(42)
+    preds = torch.rand(2, 3, 41, 41, generator=gen) * scale
+    target = torch.rand(2, 3, 41, 41, generator=gen) * scale
+
+    preds_half = preds.to(dtype)
+    target_half = target.to(dtype)
+
+    ref_fp32 = visual_information_fidelity(preds, target)
+    expected = visual_information_fidelity(preds_half.float(), target_half.float())
+
+    func_out = visual_information_fidelity(preds_half, target_half)
+    class_out = VisualInformationFidelity()(preds_half, target_half)
+
+    assert torch.isfinite(func_out)
+    assert torch.isfinite(class_out)
+    assert torch.allclose(func_out, expected, atol=1e-6)
+    assert torch.allclose(class_out, expected, atol=1e-6)
+    assert torch.allclose(func_out, ref_fp32, atol=1e-3)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("scale", [1.0, 255.0])
+def test_vif_half_precision_identical(dtype, scale):
+    """Test that VIF returns finite 1.0 for identical images in float16 and bfloat16."""
+    gen = torch.Generator().manual_seed(42)
+    img = (torch.rand(2, 3, 41, 41, generator=gen) * scale).to(dtype)
+
+    func_out = visual_information_fidelity(img, img)
+    class_out = VisualInformationFidelity()(img, img)
+
+    assert torch.isfinite(func_out)
+    assert torch.isfinite(class_out)
+    assert torch.allclose(func_out, torch.tensor(1.0), atol=1e-5)
+    assert torch.allclose(class_out, torch.tensor(1.0), atol=1e-5)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64])
+def test_vif_differentiable(dtype):
+    """Test that backward passes succeed with finite gradients across floating dtypes."""
+    gen = torch.Generator().manual_seed(42)
+    base_preds = torch.rand(2, 3, 41, 41, generator=gen) * 255.0
+    target = (torch.rand(2, 3, 41, 41, generator=gen) * 255.0).to(dtype)
+
+    preds_func = base_preds.to(dtype).requires_grad_(True)
+    func_out = visual_information_fidelity(preds_func, target)
+    assert func_out.requires_grad
+    func_out.backward()
+    assert preds_func.grad is not None
+    assert torch.isfinite(preds_func.grad).all()
+    assert preds_func.grad.abs().sum() > 0
+
+    preds_class = base_preds.to(dtype).requires_grad_(True)
+    class_out = VisualInformationFidelity()(preds_class, target)
+    assert class_out.requires_grad
+    class_out.backward()
+    assert preds_class.grad is not None
+    assert torch.isfinite(preds_class.grad).all()
+    assert preds_class.grad.abs().sum() > 0
+
+
+def test_vif_gradcheck():
+    """Verify analytical gradients of visual_information_fidelity with gradcheck."""
+    gen = torch.Generator().manual_seed(42)
+    preds = torch.rand(1, 1, 41, 41, generator=gen, dtype=torch.float64, requires_grad=True)
+    target = torch.rand(1, 1, 41, 41, generator=gen, dtype=torch.float64)
+    assert torch.autograd.gradcheck(visual_information_fidelity, (preds, target), fast_mode=True)

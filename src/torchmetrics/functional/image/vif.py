@@ -32,15 +32,23 @@ def _filter(win_size: float, sigma: float, dtype: torch.dtype, device: torch.dev
 
 
 def _vif_per_channel(preds: Tensor, target: Tensor, sigma_n_sq: float) -> Tensor:
+    if preds.dtype == torch.float16 or preds.dtype == torch.bfloat16:
+        preds = preds.float()
+    if target.dtype == torch.float16 or target.dtype == torch.bfloat16:
+        target = target.float()
+
     dtype = preds.dtype
     device = preds.device
+    if target.dtype != dtype:
+        target = target.to(dtype)
 
     preds = preds.unsqueeze(1)  # Add channel dimension
     target = target.unsqueeze(1)
     # Constant for numerical stability
     eps = torch.tensor(1e-10, dtype=dtype, device=device)
+    zero = torch.tensor(0.0, dtype=dtype, device=device)
 
-    sigma_n_sq = torch.tensor(sigma_n_sq, dtype=dtype, device=device)
+    sigma_n_sq_tensor = torch.tensor(sigma_n_sq, dtype=dtype, device=device)
 
     preds_vif = torch.zeros(preds.size(0), dtype=dtype, device=device)
     target_vif = torch.zeros(preds.size(0), dtype=dtype, device=device)
@@ -67,21 +75,23 @@ def _vif_per_channel(preds: Tensor, target: Tensor, sigma_n_sq: float) -> Tensor
         sigma_v_sq = sigma_preds_sq - g * sigma_target_preds
 
         mask = sigma_target_sq < eps
-        g[mask] = 0
-        sigma_v_sq[mask] = sigma_preds_sq[mask]
-        sigma_target_sq[mask] = 0
+        g = torch.where(mask, zero, g)
+        sigma_v_sq = torch.where(mask, sigma_preds_sq, sigma_v_sq)
+        sigma_target_sq = torch.where(mask, zero, sigma_target_sq)
 
         mask = sigma_preds_sq < eps
-        g[mask] = 0
-        sigma_v_sq[mask] = 0
+        g = torch.where(mask, zero, g)
+        sigma_v_sq = torch.where(mask, zero, sigma_v_sq)
 
         mask = g < 0
-        sigma_v_sq[mask] = sigma_preds_sq[mask]
-        g[mask] = 0
+        sigma_v_sq = torch.where(mask, sigma_preds_sq, sigma_v_sq)
+        g = torch.where(mask, zero, g)
         sigma_v_sq = torch.clamp(sigma_v_sq, min=eps)
 
-        preds_vif += torch.sum(torch.log10(1.0 + (g**2.0) * sigma_target_sq / (sigma_v_sq + sigma_n_sq)), dim=[1, 2, 3])
-        target_vif += torch.sum(torch.log10(1.0 + sigma_target_sq / sigma_n_sq), dim=[1, 2, 3])
+        preds_vif = preds_vif + torch.sum(
+            torch.log10(1.0 + (g**2.0) * sigma_target_sq / (sigma_v_sq + sigma_n_sq_tensor)), dim=[1, 2, 3]
+        )
+        target_vif = target_vif + torch.sum(torch.log10(1.0 + sigma_target_sq / sigma_n_sq_tensor), dim=[1, 2, 3])
 
     return preds_vif / target_vif
 
