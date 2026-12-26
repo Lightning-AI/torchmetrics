@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from typing import Any, Callable, List, Optional, Union
@@ -164,6 +165,57 @@ def _union_lcs(pred_tokens_list: Sequence[Sequence[str]], target_tokens: Sequenc
     return [target_tokens[i] for i in find_union(lcs_tables)]
 
 
+# Zero width non-joiner and joiner: they shape how letters join (Persian, Indic scripts) and do not end a word.
+_JOINERS = (chr(0x200C), chr(0x200D))
+
+
+def _is_cjk_char(char: str) -> bool:
+    """Han ideographs and Japanese kana, which are written without spaces between words."""
+    cp = ord(char)
+    return (
+        0x3040 <= cp <= 0x30FF  # Hiragana, Katakana
+        or 0x31F0 <= cp <= 0x31FF  # Katakana Phonetic Extensions
+        or 0x3400 <= cp <= 0x4DBF  # CJK Unified Ideographs Extension A
+        or 0x4E00 <= cp <= 0x9FFF  # CJK Unified Ideographs
+        or 0xF900 <= cp <= 0xFAFF  # CJK Compatibility Ideographs
+        or 0xFF66 <= cp <= 0xFF9F  # Halfwidth Katakana
+        or 0x20000 <= cp <= 0x3134F  # CJK Unified Ideographs Extensions B-G
+    )
+
+
+def _is_variation_selector(char: str) -> bool:
+    """Invisible characters that select a glyph for the previous character, e.g. the emoji form of a symbol."""
+    return 0xFE00 <= ord(char) <= 0xFE0F or 0xE0100 <= ord(char) <= 0xE01EF
+
+
+def _default_normalizer(text: str) -> str:
+    """Lowercase the text and replace everything except letters, combining marks and digits with spaces.
+
+    Letters, combining marks and digits of every script are kept (rouge-score keeps only ``[a-z0-9]``, which removes
+    all text in Devanagari, Arabic, Cyrillic, CJK, ...). The text is normalized to NFC first, so that composed and
+    decomposed spellings match, and Han characters and kana are separated by spaces, since these scripts are written
+    without spaces between words. Combining marks are kept only after a letter or digit, so that the invisible parts of
+    an emoji are not counted as words. For ASCII text the tokens are the same as with
+    ``re.sub(r"[^a-z0-9]+", " ", text.lower())``.
+
+    """
+    chars: List[str] = []
+    for char in unicodedata.normalize("NFC", text.lower()):
+        category = unicodedata.category(char)
+        if _is_variation_selector(char):
+            continue
+        if char in _JOINERS or category in ("Mn", "Mc"):
+            if chars and chars[-1] != " ":
+                chars.append(char)
+        elif category[0] not in "LN":
+            chars.append(" ")
+        elif _is_cjk_char(char):
+            chars.extend((" ", char, " "))
+        else:
+            chars.append(char)
+    return "".join(chars)
+
+
 def _normalize_and_tokenize_text(
     text: str,
     stemmer: Optional[Any] = None,
@@ -179,15 +231,16 @@ def _normalize_and_tokenize_text(
         text: An input sentence.
         stemmer: Porter stemmer instance to strip word suffixes to improve matching.
         normalizer: A user's own normalizer function.
-            If this is ``None``, replacing any non-alpha-numeric characters with spaces is default.
+            If this is ``None``, replacing any characters other than letters, marks and digits (of any script)
+            with spaces is default.
             This function must take a ``str`` and return a ``str``.
         tokenizer:
             A user's own tokenizer function. If this is ``None``, splitting by spaces is default
             This function must take a ``str`` and return ``Sequence[str]``
 
     """
-    # If normalizer is none, replace any non-alpha-numeric characters with spaces.
-    text = normalizer(text) if callable(normalizer) else re.sub(r"[^a-z0-9]+", " ", text.lower())
+    # If normalizer is none, replace any characters other than letters, marks and digits with spaces.
+    text = normalizer(text) if callable(normalizer) else _default_normalizer(text)
 
     # If tokenizer is none, splitting by spaces
     tokens = tokenizer(text) if callable(tokenizer) else re.split(r"\s+", text)
@@ -307,7 +360,8 @@ def _rouge_score_update(
         stemmer: Porter stemmer instance to strip word suffixes to improve matching.
         normalizer:
             A user's own normalizer function.
-            If this is ``None``, replacing any non-alpha-numeric characters with spaces is default.
+            If this is ``None``, replacing any characters other than letters, marks and digits (of any script)
+            with spaces is default.
             This function must take a `str` and return a `str`.
         tokenizer:
             A user's own tokenizer function. If this is ``None``, splitting by spaces is default
@@ -429,7 +483,8 @@ def rouge_score(
 
         use_stemmer: Use Porter stemmer to strip word suffixes to improve matching.
         normalizer: A user's own normalizer function.
-            If this is ``None``, replacing any non-alpha-numeric characters with spaces is default.
+            If this is ``None``, replacing any characters other than letters, marks and digits (of any script)
+            with spaces is default.
             This function must take a ``str`` and return a ``str``.
         tokenizer: A user's own tokenizer function. If this is ``None``, splitting by spaces is default
             This function must take a ``str`` and return ``Sequence[str]``
