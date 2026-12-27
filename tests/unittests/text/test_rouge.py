@@ -168,6 +168,37 @@ class TestROUGEScore(TextTester):
         )
 
 
+@pytest.mark.parametrize(
+    ("preds", "target"),
+    [
+        (["red fox", "green"], [["red fox"]]),
+        (["red fox"], [["red fox"], ["blue"]]),
+        (["red fox", "green"], "red fox"),
+        (["red fox"], ["red fox", "blue"]),
+        ([], [["red fox"]]),
+        (["red fox"], []),
+    ],
+)
+def test_rouge_rejects_unequal_batches(preds, target):
+    """A partial batch must not contribute scores to either API."""
+    with pytest.raises(ValueError, match="one reference group per prediction"):
+        rouge_score(preds, target, rouge_keys="rouge1")
+
+    metric = ROUGEScore(rouge_keys="rouge1")
+    metric.update("green", "blue")
+    with pytest.raises(ValueError, match="one reference group per prediction"):
+        metric.update(preds, target)
+    metric.update("red fox", "red fox")
+    assert metric.compute()["rouge1_fmeasure"] == 0.5
+
+
+@pytest.mark.parametrize(("accumulate", "expected"), [("best", 1.0), ("avg", 0.5)])
+def test_rouge_single_prediction_multiple_references(accumulate, expected):
+    """A list of references for a single string is one reference group."""
+    score = rouge_score("red fox", ["red fox", "green"], rouge_keys="rouge1", accumulate=accumulate)
+    assert score["rouge1_fmeasure"] == expected
+
+
 def test_rouge_metric_raises_errors_and_warnings():
     """Test that expected warnings and errors are raised."""
     if not _NLTK_AVAILABLE:
