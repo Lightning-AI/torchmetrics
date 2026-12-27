@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed `MetricCollection.plot()` raising `KeyError` or dropping series in separate plots for metrics that return dictionaries.
+- Fixed `MetricCollection.plot()` raising `KeyError` or dropping series in separate plots for metrics that return dictionaries ([#3854](https://github.com/Lightning-AI/torchmetrics/pull/3854))
 
 - Fixed `BootStrapper` computing the `quantile` over all outputs at once instead of per output for metrics with non-scalar results ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
