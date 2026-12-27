@@ -138,3 +138,25 @@ def test_inf_case():
     metric = KLDivergence()
     metric.update(torch.tensor([[0.3, 0.3, 0.4]]), torch.tensor([[0.5, 0.5, 0]]))
     assert not torch.isfinite(metric.compute())
+
+
+@pytest.mark.parametrize(("dtype", "small"), [(torch.float16, 1e-5), (torch.float32, 1e-39), (torch.float64, 1e-309)])
+def test_finite_kl_for_large_probability_ratios(dtype, small):
+    """A finite KL divergence should not overflow when the probability ratio does."""
+    p = torch.tensor([[0.875, 0.125], [1.0, 0.0]], dtype=dtype)
+    q = torch.tensor([[small, 1.0], [1.0, 0.0]], dtype=dtype)
+    expected = torch.tensor(entropy(p.double().numpy(), q.double().numpy(), axis=1), dtype=dtype)
+    actual = kl_divergence(p, q, reduction="none")
+    torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.float32])
+def test_kl_half_normalized_gradients(dtype):
+    """The final gradients can be finite even if the normalized ratio exceeds the half range."""
+    p = torch.tensor([[0.875, 0.125]], dtype=dtype)
+    q = torch.tensor([[0.001, 100.0]], dtype=torch.float16, requires_grad=True)
+    score = kl_divergence(p, q)
+    assert score.dtype == dtype
+    (grad,) = torch.autograd.grad(score, q)
+    expected = (1 / q.double().sum() - p.double() / q.double()).half()
+    torch.testing.assert_close(grad, expected)

@@ -40,10 +40,20 @@ def _kld_update(p: Tensor, q: Tensor, log_prob: bool) -> tuple[Tensor, int]:
     if log_prob:
         measures = torch.sum(p.exp() * (p - q), axis=-1)  # type: ignore[call-overload]
     else:
+        # Normalize in float32 to avoid overflowing half-precision sums and intermediate gradients.
+        low_precision = (torch.float16, torch.bfloat16)
+        dtype = p.dtype
+        restore_dtype = dtype == q.dtype and dtype in low_precision
+        if p.dtype in low_precision:
+            p = p.float()
+        if q.dtype in low_precision:
+            q = q.float()
         p = p / p.sum(axis=-1, keepdim=True)  # type: ignore[call-overload]
         q = q / q.sum(axis=-1, keepdim=True)  # type: ignore[call-overload]
-        measures = _safe_xlogy(p, p / q).sum(axis=-1)  # type: ignore[call-overload]
-
+        # The ratio can overflow even when its logarithm is finite.
+        measures = (_safe_xlogy(p, p) - _safe_xlogy(p, q)).sum(axis=-1)  # type: ignore[call-overload]
+        if restore_dtype:
+            measures = measures.to(dtype)
     return measures, total
 
 
