@@ -95,3 +95,13 @@ def test_error_on_wrong_p_arg():
     """Test that error is raised if wrongly p argument is provided."""
     with pytest.raises(TorchMetricsUserError, match="Argument ``p`` must be a float.*"):
         MinkowskiDistance(p=-10)
+
+
+@pytest.mark.parametrize("metric_class", [None, MinkowskiDistance], ids=["functional", "class"])
+@pytest.mark.parametrize(("size", "value", "expected"), [(1024, 10.0, 320.0), (1, 300.0, 300.0)])
+def test_minkowski_distance_fp16_overflow(metric_class, size, value, expected):
+    """Keep both the squared differences and their sum finite for FP16 inputs."""
+    preds = torch.full((size,), value, dtype=torch.float16)
+    targets = torch.zeros_like(preds)
+    result = minkowski_distance(preds, targets, p=2) if metric_class is None else metric_class(p=2)(preds, targets)
+    torch.testing.assert_close(result, torch.tensor(expected, dtype=result.dtype))

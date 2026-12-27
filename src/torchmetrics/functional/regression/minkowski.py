@@ -34,6 +34,11 @@ def _minkowski_distance_update(preds: Tensor, targets: Tensor, p: float) -> Tens
     if not (isinstance(p, (float, int)) and p >= 1):
         raise TorchMetricsUserError(f"Argument ``p`` must be a float or int greater than 1, but got {p}")
 
+    if preds.dtype == torch.float16:
+        preds = preds.float()
+    if targets.dtype == torch.float16:
+        targets = targets.float()
+
     difference = torch.abs(preds - targets)
     return torch.sum(torch.pow(difference, p))
 

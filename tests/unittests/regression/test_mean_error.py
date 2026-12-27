@@ -390,3 +390,13 @@ def test_error_on_wrong_extra_args(metric_class, arguments, error_msg):
     """Test that error is raised on wrong extra arguments."""
     with pytest.raises(ValueError, match=error_msg):
         metric_class(**arguments)
+
+
+@pytest.mark.parametrize("metric_class", [None, MeanAbsolutePercentageError], ids=["functional", "class"])
+@pytest.mark.parametrize(("size", "pred", "truth", "expected"), [(65536, 0.0, 1.0, 1.0), (1, 40000.0, -40000.0, 2.0)])
+def test_mape_fp16_overflow(metric_class, size, pred, truth, expected):
+    """Keep both the differences and the sum of percentage errors finite for FP16 inputs."""
+    preds = torch.full((size,), pred, dtype=torch.float16)
+    target = torch.full_like(preds, truth)
+    result = mean_absolute_percentage_error(preds, target) if metric_class is None else metric_class()(preds, target)
+    torch.testing.assert_close(result, torch.tensor(expected, dtype=result.dtype))

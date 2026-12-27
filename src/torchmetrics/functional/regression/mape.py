@@ -37,6 +37,11 @@ def _mean_absolute_percentage_error_update(
     """
     _check_same_shape(preds, target)
 
+    if preds.dtype == torch.float16:
+        preds = preds.float()
+    if target.dtype == torch.float16:
+        target = target.float()
+
     abs_diff = torch.abs(preds - target)
     abs_per_error = abs_diff / torch.clamp(torch.abs(target), min=epsilon)
 
