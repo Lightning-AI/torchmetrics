@@ -325,3 +325,21 @@ def test_rouge_score_accumulate_best(preds, references, expected_scores):
         assert torch.isclose(result[key], torch.tensor(expected_scores[key])), (
             f"Expected {expected_scores[key]} for {key}, but got {result[key]}"
         )
+
+
+@pytest.mark.parametrize(
+    ("preds", "target", "accumulate", "expected"),
+    [
+        (("blue sky", "green grass"), ("blue sky", "green grass"), "best", 1.0),
+        ("blue sky", ("green grass", "blue sky"), "best", 1.0),
+        ("blue sky", ("green grass", "blue sky"), "avg", 0.5),
+    ],
+)
+def test_rouge_tuple_targets(preds, target, accumulate, expected):
+    """Flat tuples hold one reference per prediction or multiple references for a single string."""
+    keys = ("rouge1", "rougeL")
+    metric = ROUGEScore(rouge_keys=keys, accumulate=accumulate)
+    metric.update(preds, target)
+    for scores in (rouge_score(preds, target, rouge_keys=keys, accumulate=accumulate), metric.compute()):
+        assert scores["rouge1_fmeasure"] == expected
+        assert scores["rougeL_fmeasure"] == expected
