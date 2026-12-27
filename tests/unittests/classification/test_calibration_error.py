@@ -27,6 +27,7 @@ from torchmetrics.classification.calibration_error import (
 )
 from torchmetrics.functional.classification.calibration_error import (
     binary_calibration_error,
+    calibration_error,
     multiclass_calibration_error,
 )
 from torchmetrics.metric import Metric
@@ -139,6 +140,43 @@ def test_binary_with_zero_pred():
     preds = torch.tensor([1.0, 1.0, 1.0, 1.0, 0.0])
     target = torch.tensor([0, 0, 1, 1, 1])
     assert binary_calibration_error(preds, target, n_bins=2, norm="l1") == torch.tensor(0.6)
+
+
+@pytest.mark.parametrize(
+    "metric_functional",
+    [binary_calibration_error, pytest.param(partial(calibration_error, task="binary"), id="wrapper")],
+)
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("n_bins", [1, 4])
+@pytest.mark.parametrize("norm", ["l1", "l2", "max"])
+def test_binary_calibration_error_large_input_functional(metric_functional, dtype, n_bins, norm):
+    """Test large inputs with samples concentrated in one bin or spread across bins."""
+    preds = torch.tensor([0.125, 0.375, 0.625, 0.875], dtype=dtype).repeat(16384)
+    target = torch.tensor([0, 0, 0, 1]).repeat(16384)
+    expected = binary_calibration_error(preds.float(), target, n_bins=n_bins, norm=norm)
+    result = metric_functional(preds, target, n_bins=n_bins, norm=norm)
+    torch.testing.assert_close(result.float(), expected)
+    assert result.dtype == torch.float32
+
+
+@pytest.mark.parametrize(
+    "metric_class", [BinaryCalibrationError, pytest.param(partial(CalibrationError, task="binary"), id="wrapper")]
+)
+@pytest.mark.parametrize("norm", ["l1", "l2", "max"])
+@pytest.mark.parametrize("accumulate", [False, True])
+def test_binary_calibration_error_large_input_class(metric_class, norm, accumulate):
+    """Test half precision for a large batch and across many small batches."""
+    generator = torch.Generator().manual_seed(0)
+    target = torch.randint(2, (1, 256, 256), generator=generator)
+    preds = (3 * (target + torch.randn(target.shape, generator=generator)) - 1).half().sigmoid()
+    expected = binary_calibration_error(preds.float(), target, norm=norm)
+    metric = metric_class(norm=norm)
+    if accumulate:
+        for p, t in zip(preds.flatten().split(64), target.flatten().split(64)):
+            metric.update(p, t)
+    else:
+        torch.testing.assert_close(metric(preds, target).float(), expected)
+    torch.testing.assert_close(metric.compute().float(), expected)
 
 
 def _reference_netcal_multiclass_calibration_error(preds, target, n_bins, norm, ignore_index):

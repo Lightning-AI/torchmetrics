@@ -9,6 +9,9 @@
 Calibration Error
 #################
 
+For binary calibration error, bin boundaries and accumulations are computed in float32 for float16 and bfloat16
+predictions.
+
 Module Interface
 ________________
 
