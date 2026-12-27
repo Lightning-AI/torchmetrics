@@ -33,9 +33,10 @@ from torchmetrics.classification import (
     MultilabelAUROC,
     MultilabelAveragePrecision,
 )
-from torchmetrics.regression import PearsonCorrCoef
+from torchmetrics.regression import MeanAbsoluteError, PearsonCorrCoef
 from torchmetrics.text import BLEUScore
 from torchmetrics.utilities.checks import _allclose_recursive
+from torchmetrics.wrappers import BootStrapper
 from unittests._helpers import seed_all
 from unittests._helpers.testers import DummyMetricDiff, DummyMetricMultiOutputDict, DummyMetricSum
 
@@ -855,3 +856,90 @@ def test_collection_state_being_re_established_after_copy():
     assert not m12._state_is_copy
     assert m12.m1.mean_x.data_ptr() == m12.m2.mean_x.data_ptr(), "States should point to the same location"
     assert m12._equal_metric_states(m12.m1, m12.m2)
+
+
+@pytest.mark.parametrize("source", ["auto", "compute", "forward", "compute_history", "forward_history"])
+def test_collection_plot_dict_outputs(source):
+    """Separate plots route duplicate keys to the right member, including nested collections."""
+    plt = pytest.importorskip("matplotlib.pyplot")
+    inner = MetricCollection(
+        {
+            "precision": ClasswiseWrapper(MulticlassPrecision(num_classes=2, average=None), prefix="class_"),
+            "recall": ClasswiseWrapper(MulticlassRecall(num_classes=2, average=None), prefix="class_"),
+        },
+        prefix="inner_",
+        postfix="_inner",
+    )
+    metrics = MetricCollection(
+        {"nested": inner, "scalar": MulticlassAccuracy(num_classes=2)},
+        prefix="val_",
+        postfix="_epoch",
+        compute_groups=[["nested_inner_precision_inner", "nested_inner_recall_inner"]],
+    )
+    target = torch.tensor([0, 0, 1, 1])
+    batches = (torch.tensor([0, 1, 1, 1]), torch.tensor([0, 0, 0, 1]))
+    history = []
+    for preds in batches if source.endswith("_history") else batches[:1]:
+        if source.startswith("forward"):
+            history.append(metrics(preds, target))
+        else:
+            metrics.update(preds, target)
+            if source != "auto":
+                history.append(metrics.compute())
+        if source.endswith("_history"):
+            metrics.reset()
+
+    val = history if source.endswith("_history") else next(iter(history), None)
+    fig, axes = plt.subplots(ncols=len(metrics))
+    try:
+        plots = metrics.plot(val, ax=axes.tolist())
+        assert [ax for _, ax in plots] == axes.tolist()
+        if source == "auto":
+            history.append(metrics.compute())
+        for ax, name in zip(axes[:2], ("precision", "recall")):
+            labels = ["class_0", "class_1"]
+            assert [line.get_label() for line in ax.lines] == labels
+            for line, label in zip(ax.lines, labels):
+                key = f"val_inner_nested_{name}_{label}_inner_epoch"
+                assert line.get_ydata() == pytest.approx([step[key].item() for step in history])
+        assert len(axes[2].lines) == 1
+        assert axes[2].lines[0].get_ydata() == pytest.approx([step["val_scalar_epoch"].item() for step in history])
+        with pytest.raises(ValueError, match="same length"):
+            metrics.plot(val, ax=axes[:2].tolist())
+    finally:
+        plt.close(fig)
+
+
+def test_collection_plot_dict_output_matching_member_name():
+    """A result key matching the member name must not hide the other result keys."""
+    plt = pytest.importorskip("matplotlib.pyplot")
+    metrics = MetricCollection({
+        "mean": BootStrapper(MeanAbsoluteError(), num_bootstraps=5, sampling_strategy="multinomial")
+    })
+    target = torch.tensor([0.0, 0.0, 1.0, 1.0])
+    values = [metrics(preds, target) for preds in (torch.tensor([0.0, 1.0, 1.0, 1.0]), target)]
+    fig, (separate, together) = plt.subplots(ncols=2)
+    try:
+        metrics.plot(values, ax=[separate])
+        metrics.plot(values, ax=together, together=True)
+        for ax in (separate, together):
+            assert [line.get_label() for line in ax.lines] == ["mean", "std"]
+            for line in ax.lines:
+                assert line.get_ydata() == pytest.approx([step[line.get_label()].item() for step in values])
+    finally:
+        plt.close(fig)
+
+
+def test_collection_plot_rejects_ambiguous_dict_outputs():
+    """A generated result key that collides with a scalar name cannot be used for both lines."""
+    pytest.importorskip("matplotlib.pyplot")
+    metrics = MetricCollection({
+        "a": ClasswiseWrapper(MulticlassRecall(num_classes=2, average=None), prefix="class_"),
+        "a_class_0": MulticlassAccuracy(num_classes=2),
+        "b": ClasswiseWrapper(MulticlassPrecision(num_classes=2, average=None), prefix="class_"),
+    })
+    target = torch.tensor([0, 0, 1, 1])
+    value = metrics(torch.tensor([0, 1, 1, 1]), target)
+    assert set(value) == {"a_class_0", "a_class_1", "b_class_0", "b_class_1"}
+    with pytest.raises(ValueError, match="flattened result keys are not unique"):
+        metrics.plot(value)
