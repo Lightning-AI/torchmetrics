@@ -417,6 +417,7 @@ def test_rouge_emoji_are_not_words():
         ("\u2764\ufe0f\u200d\U0001f525 hot", ["hot"]),  # emoji joined with a ZWJ
         ("a \u25cc\u0301 b", ["a", "b"]),  # accent on a symbol
         ("\u845b\U000e0100\u57ce", ["\u845b", "\u57ce"]),  # Han character with a variation selector
+        ("\u30c8\u309a\u30c8a", ["\u30c8\u309a", "\u30c8", "a"]),  # Ainu kana, which has no composed form
     ],
 )
 def test_rouge_default_normalizer_drops_marks_without_a_letter(text, expected):

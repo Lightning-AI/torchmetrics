@@ -200,19 +200,22 @@ def _default_normalizer(text: str) -> str:
 
     """
     chars: List[str] = []
+    after_cjk = False
     for char in unicodedata.normalize("NFC", text.lower()):
         category = unicodedata.category(char)
         if _is_variation_selector(char):
             continue
         if char in _JOINERS or category in ("Mn", "Mc"):
-            if chars and chars[-1] != " ":
+            if chars and chars[-1] != " " and not (after_cjk and char in _JOINERS):
                 chars.append(char)
         elif category[0] not in "LN":
             chars.append(" ")
-        elif _is_cjk_char(char):
-            chars.extend((" ", char, " "))
         else:
+            is_cjk = _is_cjk_char(char)
+            if is_cjk or after_cjk:
+                chars.append(" ")
             chars.append(char)
+            after_cjk = is_cjk
     return "".join(chars)
 
 
