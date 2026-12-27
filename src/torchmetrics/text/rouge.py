@@ -45,6 +45,7 @@ class ROUGEScore(Metric):
     - ``target`` (:class:`~Sequence`): An iterable of target sentences
       or an iterable of interables of target sentences
       or a single target sentence
+      Each prediction must have exactly one corresponding reference group.
 
     As output of ``forward`` and ``compute`` the metric returns the following output:
 

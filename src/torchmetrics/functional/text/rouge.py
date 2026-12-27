@@ -13,7 +13,7 @@
 # limitations under the License.
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Sequence, Sized
 from typing import Any, Callable, List, Optional, Union
 
 import torch
@@ -328,9 +328,14 @@ def _rouge_score_update(
                 'recall': tensor(0.5000)}]}
 
     """
+    if isinstance(preds, Sized) and isinstance(target, Sized) and len(preds) != len(target):
+        raise ValueError(
+            f"Expected one reference group per prediction, got {len(target)} groups and {len(preds)} predictions."
+        )
+
     results: dict[Union[int, str], list[dict[str, Tensor]]] = {rouge_key: [] for rouge_key in rouge_keys_values}
 
-    for pred_raw, target_raw in zip(preds, target):
+    for pred_raw, target_raw in zip(preds, target, strict=True):
         result_inner: dict[Union[int, str], dict[str, Tensor]] = {rouge_key: {} for rouge_key in rouge_keys_values}
         result_avg: dict[Union[int, str], list[dict[str, Tensor]]] = {rouge_key: [] for rouge_key in rouge_keys_values}
         list_results = []
@@ -463,7 +468,8 @@ def rouge_score(
         ModuleNotFoundError:
             If the python package ``nltk`` is not installed.
         ValueError:
-            If any of the ``rouge_keys`` does not belong to the allowed set of keys.
+            If any of the ``rouge_keys`` does not belong to the allowed set of keys, or the number of predictions
+            differs from the number of reference groups.
 
     References:
         [1] ROUGE: A Package for Automatic Evaluation of Summaries by Chin-Yew Lin. https://aclanthology.org/W04-1013/
