@@ -18,6 +18,7 @@ from copy import deepcopy
 from typing import Any, ClassVar, Dict, List, Optional, Union
 
 import torch
+from lightning_utilities.core.apply_func import apply_to_collection
 from torch import Tensor
 from torch.nn import ModuleDict
 from typing_extensions import Literal
@@ -433,6 +434,28 @@ class MetricCollection(ModuleDict):
         """Change if metric states should be saved to its state_dict after initialization."""
         for m in self.values(copy_state=False):
             m.persistent(mode)
+
+    def _load_from_state_dict(
+        self,
+        state_dict: dict,
+        prefix: str,
+        local_metadata: dict,
+        strict: bool,
+        missing_keys: list[str],
+        unexpected_keys: list[str],
+        error_msgs: list[str],
+    ) -> None:
+        """Supply omitted compute group entries before PyTorch loads the member metrics."""
+        super()._load_from_state_dict(
+            state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+        )
+        for leader, *followers in self._groups.values():
+            for follower in followers:
+                for state in self._modules[leader]._defaults.keys() & self._modules[follower]._defaults.keys():
+                    leader_key = f"{prefix}{leader}.{state}"
+                    follower_key = f"{prefix}{follower}.{state}"
+                    if leader_key in state_dict and follower_key not in state_dict:
+                        state_dict[follower_key] = apply_to_collection(state_dict[leader_key], Tensor, Tensor.clone)
 
     def add_metrics(
         self,

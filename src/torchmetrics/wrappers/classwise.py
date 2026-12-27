@@ -187,6 +187,10 @@ class ClasswiseWrapper(WrapperMetric):
         """Reset metric."""
         self.metric.reset()
 
+    def _load_metric_state(self, name: str, value: Union[Tensor, list[Tensor]]) -> None:
+        """Restore wrapper-level state on the metric that owns it."""
+        self.metric._load_metric_state(name, value)
+
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None
     ) -> _PLOT_OUT_TYPE:

@@ -225,6 +225,10 @@ Therefore a correct example for saving and loading a metric would be:
 In the example, we also account for the initial metric state that is being saved on a different device than the
 metric it is being loaded into by using the `map_location` argument.
 
+Loading metric state invalidates the cached ``compute()`` result. The next call to ``compute()`` uses the restored
+state, including when the metric is loaded through a parent module or metric collection. In a metric collection's
+compute group, a checkpoint entry for the first member also restores that state for members whose entry is absent.
+
 ***********************************************
 Metrics in Distributed Data Parallel (DDP) mode
 ***********************************************

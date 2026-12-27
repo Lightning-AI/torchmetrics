@@ -1042,10 +1042,15 @@ class Metric(Module, ABC):
         for key in self._defaults:
             name = prefix + key
             if name in state_dict:
-                setattr(self, key, state_dict.pop(name))
+                self._load_metric_state(key, state_dict.pop(name))
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, True, missing_keys, unexpected_keys, error_msgs
         )
+
+    def _load_metric_state(self, name: str, value: Union[Tensor, list[Tensor]]) -> None:
+        """Restore a metric state and invalidate its cached result."""
+        setattr(self, name, value)
+        self._computed = None
 
     def _filter_kwargs(self, **kwargs: Any) -> dict[str, Any]:
         """Filter kwargs such that they match the update signature of the metric."""
