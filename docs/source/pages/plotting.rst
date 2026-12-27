@@ -155,8 +155,10 @@ Plotting a collection of metrics
 
 ``MetricCollection`` also supports `.plot` method and by default it works by just returning a collection of plots for
 all its members. Thus, instead of returning a single (fig, ax) pair, calling `.plot` method of ``MetricCollection`` will
-return a sequence of such pairs, one for each member in the collection. In the following example we are forming a
-collection of binary classification metrics and redirecting the output of ``.plot`` to different subplots:
+return a sequence of such pairs, one for each member in the collection. When a member returns a dictionary, its series
+go to the same member plot. For supplied histories, separate plots use the collection's latest forward or compute
+result to associate the flattened keys with their members, so the output keys should stay consistent across steps.
+The following example plots a collection of binary classification metrics on separate subplots.
 
 .. code-block:: python
 

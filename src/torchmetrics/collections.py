@@ -217,6 +217,7 @@ class MetricCollection(ModuleDict):
         self._groups_checked: bool = False
         self._state_is_copy: bool = False
         self._groups: Dict[int, list[str]] = {}
+        self._plot_output_keys: dict[str, dict[str, str]] = {}
         self.add_metrics(metrics, *additional_metrics)
 
     @property
@@ -387,11 +388,14 @@ class MetricCollection(ModuleDict):
 
         _, duplicates = _flatten_dict(result)
 
+        output_keys: dict[str, dict[str, str]] = {}
         flattened_results = {}
         for k, m in self.items(keep_base=True, copy_state=False):
             res = result[k]
             if isinstance(res, dict):
-                for key, v in res.items():
+                metric_keys = output_keys[k] = {}
+                for original_key, v in res.items():
+                    key = original_key
                     # if duplicates of keys we need to add unique prefix to each key
                     if duplicates:
                         stripped_k = k.replace(getattr(m, "prefix", ""), "")
@@ -401,9 +405,11 @@ class MetricCollection(ModuleDict):
                         key = f"{m.prefix}{key}"
                     if getattr(m, "_from_collection", None) and m.postfix is not None:
                         key = f"{key}{m.postfix}"
+                    metric_keys[original_key] = key
                     flattened_results[key] = v
             else:
                 flattened_results[k] = res
+        self._plot_output_keys = output_keys
         return {self._set_name(k): v for k, v in flattened_results.items()}
 
     def reset(self) -> None:
@@ -657,6 +663,9 @@ class MetricCollection(ModuleDict):
         method of each metric will be called individually and the result will be list of figures. If `together` is set
         to `True`, the values of all metrics will instead be plotted in the same figure.
 
+        Separate plots pass each metric's full dictionary result to its plot method. For supplied values, the
+        collection uses the output keys from its most recent forward or compute call to group the series.
+
         Args:
             val: Either a single result from calling `metric.forward` or `metric.compute` or a list of these results.
                 If no value is provided, will automatically call `metric.compute` and plot that result.
@@ -677,6 +686,8 @@ class MetricCollection(ModuleDict):
                 If `together` is not an bool
             ValueError:
                 If `ax` is not an instance of matplotlib axis object or a sequence of matplotlib axis objects
+            ValueError:
+                If flattened result keys are not unique in separate plots
 
         .. plot::
             :scale: 75
@@ -720,11 +731,21 @@ class MetricCollection(ModuleDict):
         val = val or self.compute()
         if together:
             return plot_single_or_multi_val(val, ax=ax)
+
+        output_keys = getattr(self, "_plot_output_keys", {})
+        if output_keys:
+            flat_keys = [key for metric_keys in output_keys.values() for key in metric_keys.values()]
+            flat_keys.extend(name for name in self.keys(keep_base=True) if name not in output_keys)
+            if len(flat_keys) != len(set(flat_keys)):
+                raise ValueError("Cannot plot separate metrics because flattened result keys are not unique.")
+
+        def metric_value(values: dict, name: str) -> Any:
+            if name in output_keys:
+                return {key: values[self._set_name(flat_key)] for key, flat_key in output_keys[name].items()}
+            return values[self._set_name(name)]
+
         fig_axs = []
-        for i, (k, m) in enumerate(self.items(keep_base=False, copy_state=False)):
-            if isinstance(val, dict):
-                f, a = m.plot(val[k], ax=ax[i] if ax is not None else ax)
-            elif isinstance(val, Sequence):
-                f, a = m.plot([v[k] for v in val], ax=ax[i] if ax is not None else ax)
-            fig_axs.append((f, a))
+        for i, (k, m) in enumerate(self.items(keep_base=True, copy_state=False)):
+            data = metric_value(val, k) if isinstance(val, dict) else [metric_value(v, k) for v in val]
+            fig_axs.append(m.plot(data, ax=ax[i] if ax is not None else None))
         return fig_axs
