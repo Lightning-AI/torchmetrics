@@ -53,7 +53,8 @@ class ROUGEScore(Metric):
     Args:
         use_stemmer: Use Porter stemmer to strip word suffixes to improve matching.
         normalizer: A user's own normalizer function.
-            If this is ``None``, replacing any non-alpha-numeric characters with spaces is default.
+            If this is ``None``, replacing any characters other than letters, marks and digits (of any script)
+            with spaces is default.
             This function must take a ``str`` and return a ``str``.
         tokenizer:
             A user's own tokenizer function. If this is ``None``, splitting by spaces is default
