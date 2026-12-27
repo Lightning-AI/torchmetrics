@@ -147,7 +147,7 @@ class ROUGEScore(Metric):
         self, preds: Union[str, Sequence[str]], target: Union[str, Sequence[str], Sequence[Sequence[str]]]
     ) -> None:
         """Update state with predictions and targets."""
-        if isinstance(target, list) and all(isinstance(tgt, str) for tgt in target):
+        if isinstance(target, (list, tuple)) and all(isinstance(tgt, str) for tgt in target):
             target = [target] if isinstance(preds, str) else [[tgt] for tgt in target]
 
         if isinstance(preds, str):
