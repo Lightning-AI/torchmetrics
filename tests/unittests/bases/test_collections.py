@@ -17,8 +17,10 @@ from typing import Any
 
 import pytest
 import torch
+from torch.nn import ModuleDict
 
 from torchmetrics import ClasswiseWrapper, Metric, MetricCollection
+from torchmetrics.aggregation import SumMetric
 from torchmetrics.classification import (
     BinaryAccuracy,
     MulticlassAccuracy,
@@ -819,6 +821,45 @@ def test_collection_update():
 
     for k, v in expected.items():
         torch.testing.assert_close(actual=actual.get(k), expected=v, rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.parametrize("compute_groups", [False, True, [["first", "second"]]])
+def test_collection_load_state_dict_after_compute(compute_groups):
+    """Recompute all collection members after restoring their checkpoint."""
+    metrics = MetricCollection({"first": SumMetric(), "second": SumMetric()}, compute_groups=compute_groups)
+    metrics.persistent(True)
+    metrics.update(torch.tensor(2.0))
+    state = metrics.state_dict()
+    metrics.update(torch.tensor(3.0))
+    assert metrics.compute() == {"first": 5, "second": 5}
+    if compute_groups:
+        assert list(metrics.compute_groups.values()) == [["first", "second"]]
+
+    metrics.load_state_dict(state)
+    assert metrics.compute() == {"first": 2, "second": 2}
+
+
+@pytest.mark.parametrize("copy_state", [False, True])
+def test_collection_load_partial_group_state_from_parent_after_compute(copy_state):
+    """Restore a compute group's shared state from the leader's checkpoint entry."""
+    metrics = MetricCollection(
+        {"first": SumMetric(), "second": SumMetric(), "unrelated": SumMetric()}, compute_groups=[["first", "second"]]
+    )
+    metrics.persistent(True)
+    parent = ModuleDict({"metrics": metrics})
+    metrics.update(torch.tensor(2.0))
+    state = {"metrics.first.sum_value": parent.state_dict()["metrics.first.sum_value"]}
+    metrics.update(torch.tensor(3.0))
+    before = metrics.compute()
+    assert before == {"first": 5, "second": 5, "unrelated": 5}
+    if copy_state:
+        metrics.items()
+
+    parent.load_state_dict(state, strict=False)
+    actual = metrics.compute()
+    assert actual == {"first": 2, "second": 2, "unrelated": 5}
+    assert actual["unrelated"] is before["unrelated"]
+    assert list(state) == ["metrics.first.sum_value"]
 
 
 def test_collection_state_being_re_established_after_copy():

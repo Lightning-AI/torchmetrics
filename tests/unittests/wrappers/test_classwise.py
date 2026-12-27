@@ -50,6 +50,24 @@ def test_output_no_labels():
             assert val[f"multiclassaccuracy_{i}"] == val_base[i]
 
 
+@pytest.mark.parametrize("key_location", ["wrapper", "child", "both"])
+def test_load_classwise_state_dict_after_compute(key_location):
+    """Refresh the wrapped metric for either checkpoint spelling of its state."""
+    metric = ClasswiseWrapper(MulticlassAccuracy(num_classes=2, average=None))
+    metric.persistent(True)
+    targets = torch.tensor([0, 1])
+    metric.update(targets, targets)
+    expected = metric.compute()
+    state = metric.state_dict()
+    if key_location != "both":
+        state = {key: value for key, value in state.items() if key.startswith("metric.") == (key_location == "child")}
+    metric.update(1 - targets, targets)
+    assert metric.compute() == {"multiclassaccuracy_0": 0.5, "multiclassaccuracy_1": 0.5}
+
+    metric.load_state_dict(state, strict=key_location == "both")
+    torch.testing.assert_close(metric.compute(), expected)
+
+
 def test_output_with_labels():
     """Test that wrapper works with label input."""
     labels = ["horse", "fish", "cat"]

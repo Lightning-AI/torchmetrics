@@ -24,15 +24,16 @@ import psutil
 import pytest
 import torch
 from torch import Tensor, tensor
-from torch.nn import Module, Parameter
+from torch.nn import Module, ModuleDict, Parameter
 
 from torchmetrics import Metric
-from torchmetrics.aggregation import MeanMetric, SumMetric
+from torchmetrics.aggregation import CatMetric, MeanMetric, SumMetric
 from torchmetrics.classification import BinaryAccuracy
 from torchmetrics.clustering import AdjustedRandScore
 from torchmetrics.image import StructuralSimilarityIndexMeasure
 from torchmetrics.regression import PearsonCorrCoef, R2Score
 from torchmetrics.utilities.imports import _TORCH_GREATER_EQUAL_2_8
+from torchmetrics.wrappers import LambdaInputTransformer
 from unittests._helpers import seed_all
 from unittests._helpers.testers import DummyListMetric, DummyMetric, DummyMetricMultiOutput, DummyMetricSum
 
@@ -316,6 +317,74 @@ def test_load_state_dict(tmpdir):
     loaded_metric = DummyMetricSum()
     loaded_metric.load_state_dict(metric.state_dict())
     assert metric.compute() == 5
+
+
+@pytest.mark.parametrize("metric_class", [MeanMetric, CatMetric])
+def test_load_state_dict_after_compute(metric_class, tmp_path):
+    """Restore a file-backed checkpoint after computing on newer tensor or list state."""
+    metric = metric_class()
+    metric.persistent(True)
+    metric.update(tensor([1.0, 3.0]))
+    expected = metric.compute()
+    checkpoint = tmp_path / "metric.pth"
+    torch.save(metric.state_dict(), checkpoint)
+    metric.update(tensor([5.0, 7.0]))
+    assert not torch.equal(metric.compute(), expected)
+
+    state = torch.load(checkpoint)
+    for _ in range(2):
+        metric.load_state_dict(state)
+        torch.testing.assert_close(metric.compute(), expected)
+
+
+def test_load_partial_state_dict_from_parent_after_compute():
+    """Load one correctly prefixed metric state under a parent without touching its sibling."""
+    metric = MeanMetric()
+    sibling = MeanMetric()
+    parent = ModuleDict({"metric": metric, "sibling": sibling})
+    for child in (metric, sibling):
+        child.persistent(True)
+        child.update(tensor([1.0, 3.0]))
+    state = {"metric.mean_value": parent.state_dict()["metric.mean_value"]}
+    for child in (metric, sibling):
+        child.update(tensor([5.0, 7.0]))
+    assert metric.compute() == 4
+    sibling_result = sibling.compute()
+
+    parent.load_state_dict(state, strict=False)
+    assert metric.compute() == 1
+    assert sibling.compute() is sibling_result
+
+
+@pytest.mark.parametrize("metric_class", [SumMetric, MeanMetric])
+def test_load_state_dict_without_metric_state_preserves_cache(metric_class):
+    """Keep the cached value on an empty load and retain strict handling of unexpected keys."""
+    metric = metric_class()
+    metric.update(tensor(2.0))
+    cached = metric.compute()
+    metric.load_state_dict(metric.state_dict())
+    wrong_prefix = {"other.sum_value": tensor(7.0)}
+    assert metric.load_state_dict(wrong_prefix, strict=False).unexpected_keys == ["other.sum_value"]
+    assert metric.compute() is cached
+    with pytest.raises(RuntimeError, match="Unexpected key"):
+        metric.load_state_dict(wrong_prefix)
+    assert metric.compute() is cached
+
+
+@pytest.mark.parametrize("compositional", [False, True])
+def test_load_wrapped_metric_state_dict_after_compute(compositional):
+    """Restore cached child metrics when loading their wrapper or composition."""
+    child = SumMetric()
+    child.persistent(True)
+    metric = child + 1 if compositional else LambdaInputTransformer(child, torch.abs)
+    metric.update(tensor(2.0))
+    expected = metric.compute()
+    state = metric.state_dict()
+    metric.update(tensor(3.0))
+    assert metric.compute() != expected
+
+    metric.load_state_dict(state)
+    torch.testing.assert_close(metric.compute(), expected)
 
 
 def test_check_register_not_in_metric_state():
