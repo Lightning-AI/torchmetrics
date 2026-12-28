@@ -3,7 +3,6 @@ import torch
 
 import torchmetrics
 
-N = 10
 num_updates = 10
 num_steps = 5
 
@@ -20,10 +19,10 @@ collection = torchmetrics.MetricCollection(
 fig, ax = plt.subplots(nrows=1, ncols=3, figsize=(6.8, 4.8), dpi=500)
 values = []
 for step in range(num_steps):
-    for _ in range(N):
+    for _ in range(num_updates):
         collection.update(preds(step), target(step))
     values.append(collection.compute())
     collection.reset()
-collection.plot(val=values, ax=ax)
+collection.plot(val=values, ax=ax.tolist())
 fig.tight_layout()
 fig.show()
