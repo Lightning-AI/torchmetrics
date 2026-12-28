@@ -157,3 +157,25 @@ def test_corner_case_for_power_at_1(metric_class=TweedieDevianceScore):
     val = metric(preds, targets)
     assert val != 0.0
     assert not torch.isnan(val)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("num_samples", [1, 4096, 70_000])
+def test_gamma_deviance_half_precision_does_not_overflow(dtype, num_samples):
+    """Test that power=2 stays finite when `preds / targets` or the sum exceeds the float16 range.
+
+    See issue: https://github.com/Lightning-AI/torchmetrics/issues/3862
+
+    """
+    preds = torch.full((num_samples,), 128.0, dtype=dtype)
+    targets = torch.full((num_samples,), 1 / 1024, dtype=dtype)
+    expected = tweedie_deviance_score(preds.double(), targets.double(), power=2)
+
+    result = tweedie_deviance_score(preds, targets, power=2)
+    assert result.dtype == dtype
+    torch.testing.assert_close(result, expected.to(dtype))
+
+    metric = TweedieDevianceScore(power=2)
+    metric.update(preds, targets)
+    metric.update(preds, targets)
+    torch.testing.assert_close(metric.compute(), expected.float())
