@@ -58,6 +58,11 @@ def _tweedie_deviance_score_update(preds: Tensor, targets: Tensor, power: float 
         if torch.any(preds <= 0) or torch.any(targets <= 0):
             raise ValueError(f"For power={power}, both 'preds' and 'targets' have to be strictly positive.")
 
+        dtype = torch.result_type(preds, targets)
+        if dtype == torch.float16 or dtype == torch.bfloat16:
+            # The ratio and the sum can exceed the float16 range although the mean deviance fits in it
+            preds, targets = preds.float(), targets.float()
+
         deviance_score = 2 * (torch.log(preds / targets) + (targets / preds) - 1)
     else:
         if power < 0:
@@ -138,4 +143,9 @@ def tweedie_deviance_score(preds: Tensor, targets: Tensor, power: float = 0.0) -
 
     """
     sum_deviance_score, num_observations = _tweedie_deviance_score_update(preds, targets, power=power)
-    return _tweedie_deviance_score_compute(sum_deviance_score, num_observations)
+    score = _tweedie_deviance_score_compute(sum_deviance_score, num_observations)
+
+    dtype = torch.result_type(preds, targets)
+    if power == 2 and (dtype == torch.float16 or dtype == torch.bfloat16):
+        return score.to(dtype)
+    return score
