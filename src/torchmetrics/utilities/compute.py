@@ -231,7 +231,8 @@ def normalize_logits_if_needed(tensor: Tensor, normalization: Optional[Literal["
     # decrease sigmoid on cpu .
     if tensor.device == torch.device("cpu"):
         if not torch.all((tensor >= 0) * (tensor <= 1)):
-            tensor = tensor.sigmoid() if normalization == "sigmoid" else torch.softmax(tensor, dim=1)
+            # CPU sigmoid can round equal logits differently across strides, breaking ties in rank metrics.
+            tensor = tensor.contiguous().sigmoid() if normalization == "sigmoid" else torch.softmax(tensor, dim=1)
         return tensor
 
     # decrease device-host sync on device .

@@ -475,6 +475,17 @@ def test_binary_auroc_mps_large_input():
     assert torch.allclose(result.cpu(), expected, atol=1e-6)
 
 
+@pytest.mark.parametrize(("logit", "thresholds"), [(-1.75, None), (-0.24116209149360657, 51)])
+def test_binary_auroc_tied_logits_across_strides(logit, thresholds):
+    """Equal logits in two updates must tie even when one input is a strided view."""
+    # The second logit exercises rounding at the 0.44 bin boundary on AVX512.
+    preds = torch.full((128,), logit, dtype=torch.float32)[::2]
+    metric = BinaryAUROC(thresholds=thresholds)
+    metric.update(preds, torch.zeros(64, dtype=torch.long))
+    metric.update(preds.contiguous(), torch.ones(64, dtype=torch.long))
+    assert metric.compute() == 0.5
+
+
 def test_binary_auroc_validates_update_inputs():
     """Check that `BinaryAUROC` validates the tensors given to `update`, like its functional counterpart."""
     preds = torch.tensor([0.9, 0.2, 0.8, 0.1])
