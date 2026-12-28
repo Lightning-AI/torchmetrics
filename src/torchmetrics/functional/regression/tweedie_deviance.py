@@ -18,8 +18,6 @@ from torch import Tensor
 from torchmetrics.utilities.checks import _check_same_shape
 from torchmetrics.utilities.compute import _safe_xlogy
 
-_HALF_DTYPES = (torch.float16, torch.bfloat16)
-
 
 def _tweedie_deviance_score_update(preds: Tensor, targets: Tensor, power: float = 0.0) -> tuple[Tensor, Tensor]:
     """Update and returns variables required to compute Deviance Score for the given power.
@@ -60,7 +58,8 @@ def _tweedie_deviance_score_update(preds: Tensor, targets: Tensor, power: float 
         if torch.any(preds <= 0) or torch.any(targets <= 0):
             raise ValueError(f"For power={power}, both 'preds' and 'targets' have to be strictly positive.")
 
-        if torch.result_type(preds, targets) in _HALF_DTYPES:
+        dtype = torch.result_type(preds, targets)
+        if dtype == torch.float16 or dtype == torch.bfloat16:
             # The ratio and the sum can exceed the float16 range although the mean deviance fits in it
             preds, targets = preds.float(), targets.float()
 
@@ -147,6 +146,6 @@ def tweedie_deviance_score(preds: Tensor, targets: Tensor, power: float = 0.0) -
     score = _tweedie_deviance_score_compute(sum_deviance_score, num_observations)
 
     dtype = torch.result_type(preds, targets)
-    if power == 2 and dtype in _HALF_DTYPES:
+    if power == 2 and (dtype == torch.float16 or dtype == torch.bfloat16):
         return score.to(dtype)
     return score
