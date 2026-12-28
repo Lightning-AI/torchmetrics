@@ -89,13 +89,10 @@ class TestDevianceScore(MetricTester):
             preds, target, metric_module=TweedieDevianceScore, metric_functional=tweedie_deviance_score
         )
 
-    # Tweedie Deviance Score half + cpu does not work for power=[1,2] due to missing support in torch.log
     def test_deviance_scores_half_cpu(self, preds, target, power):
         """Test dtype support of the metric on CPU."""
-        if power in [1, 2]:
-            pytest.skip(
-                "Tweedie Deviance Score half + cpu does not work for power=[1,2] due to missing support in torch.log"
-            )
+        if power == 1:
+            pytest.skip("Half precision Poisson deviance requires CPU support for torch.log")
         metric_args = {"power": power}
         self.run_precision_test_cpu(
             preds,
@@ -157,3 +154,18 @@ def test_corner_case_for_power_at_1(metric_class=TweedieDevianceScore):
     val = metric(preds, targets)
     assert val != 0.0
     assert not torch.isnan(val)
+
+
+@pytest.mark.parametrize(("prediction", "target", "size"), [(128.0, 1 / 1024, 1), (8.0, 1.0, 70000)])
+def test_gamma_deviance_half_precision(prediction: float, target: float, size: int) -> None:
+    """Gamma deviance can fit in float16 even when the ratio or sum overflows."""
+    preds = torch.full((size,), prediction, dtype=torch.float16)
+    targets = torch.full_like(preds, target)
+    expected = tweedie_deviance_score(preds.double(), targets.double(), power=2)
+
+    actual = tweedie_deviance_score(preds, targets, power=2)
+    torch.testing.assert_close(actual, expected.half())
+
+    metric = TweedieDevianceScore(power=2)
+    metric.update(preds, targets)
+    torch.testing.assert_close(metric.compute(), expected.float())

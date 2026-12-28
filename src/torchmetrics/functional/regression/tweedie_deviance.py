@@ -58,6 +58,9 @@ def _tweedie_deviance_score_update(preds: Tensor, targets: Tensor, power: float 
         if torch.any(preds <= 0) or torch.any(targets <= 0):
             raise ValueError(f"For power={power}, both 'preds' and 'targets' have to be strictly positive.")
 
+        # The ratio and the batch sum can overflow float16 even when the mean is representable.
+        if preds.dtype == targets.dtype == torch.float16:
+            preds, targets = preds.float(), targets.float()
         deviance_score = 2 * (torch.log(preds / targets) + (targets / preds) - 1)
     else:
         if power < 0:
@@ -117,6 +120,9 @@ def tweedie_deviance_score(preds: Tensor, targets: Tensor, power: float = 0.0) -
     where :math:`y` is a tensor of targets values, :math:`\hat{y}` is a tensor of predictions, and
     :math:`p` is the `power`.
 
+    For Gamma deviance (``power=2``) with two float16 inputs, the calculation and reduction use float32
+    before the mean is converted back to float16.
+
     Args:
         preds: Predicted tensor with shape ``(N,...)``
         targets: Ground truth tensor with shape ``(N,...)``
@@ -138,4 +144,7 @@ def tweedie_deviance_score(preds: Tensor, targets: Tensor, power: float = 0.0) -
 
     """
     sum_deviance_score, num_observations = _tweedie_deviance_score_update(preds, targets, power=power)
-    return _tweedie_deviance_score_compute(sum_deviance_score, num_observations)
+    score = _tweedie_deviance_score_compute(sum_deviance_score, num_observations)
+    if power == 2 and preds.dtype == targets.dtype == torch.float16:
+        return score.half()
+    return score
