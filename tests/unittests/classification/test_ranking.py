@@ -154,3 +154,29 @@ def test_multilabel_ranking_loss_counts_samples_without_label_pairs():
     metric.update(preds[:2], target[:2])
     metric.update(preds[2:], target[2:])
     assert metric.compute().item() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.float32, torch.float64])
+def test_multilabel_ranking_loss_tied_scores(dtype):
+    """Tied positive/negative pairs are errors, independent of label order."""
+    preds = torch.tensor([[0.5, 0.5, 0.2], [0.5, 0.5, 0.5], [0.9, 0.4, 0.4]], dtype=dtype)
+    target = torch.tensor([[1, 0, 0], [0, 1, 0], [1, 1, 1]])
+    expected = torch.tensor(0.5)
+    for perm in ([0, 1, 2], [1, 0, 2], [2, 1, 0]):
+        p, t = preds[:, perm], target[:, perm]
+        torch.testing.assert_close(multilabel_ranking_loss(p, t, num_labels=3), expected)
+        metric = MultilabelRankingLoss(num_labels=3)
+        metric.update(p[:1], t[:1])
+        metric.update(p[1:], t[1:])
+        torch.testing.assert_close(metric.compute(), expected)
+
+
+def test_multilabel_ranking_loss_rare_error():
+    """Count the error before converting to float, even for many labels."""
+    num_labels = 32768
+    target = torch.tensor([[0] * (num_labels // 2) + [1] * (num_labels // 2)])
+    preds = torch.linspace(0, 1, num_labels).unsqueeze(0)
+    i = num_labels // 2
+    preds[0, i - 1], preds[0, i] = preds[0, i].clone(), preds[0, i - 1].clone()
+    expected = torch.tensor(1 / (i * i))
+    torch.testing.assert_close(multilabel_ranking_loss(preds, target, num_labels), expected, atol=0, rtol=0)

@@ -203,11 +203,20 @@ def _multilabel_ranking_loss_update(preds: Tensor, target: Tensor) -> tuple[Tens
     if len(preds) == 0:
         return torch.tensor(0.0, device=preds.device), max(num_preds, 1)
 
-    inverse = preds.argsort(dim=1).argsort(dim=1)
-    per_label_loss = ((num_labels - inverse) * relevant).to(torch.float32)
-    correction = 0.5 * num_relevant * (num_relevant + 1)
-    denom = num_relevant * (num_labels - num_relevant)
-    loss = (per_label_loss.sum(dim=1) - correction) / denom
+    # Count each irrelevant label with score >= the relevant label's score, including ties.
+    sorted_preds, order = preds.sort(dim=1)
+    sorted_relevant = relevant.gather(1, order)
+    group_start = torch.cat(
+        [torch.ones_like(sorted_relevant[:, :1]), sorted_preds[:, 1:] != sorted_preds[:, :-1]], dim=1
+    )
+    positions = torch.arange(num_labels, device=preds.device)
+    starts = torch.where(group_start, positions, 0).cummax(dim=1).values
+    irrelevant = ~sorted_relevant
+    before = irrelevant.cumsum(dim=1) - irrelevant.long()
+    num_irrelevant = num_labels - num_relevant
+    per_label_loss = (num_irrelevant[:, None] - before.gather(1, starts)) * sorted_relevant
+    denom = num_relevant * num_irrelevant
+    loss = per_label_loss.sum(dim=1).to(torch.float32) / denom
     return loss.sum(), num_preds
 
 
