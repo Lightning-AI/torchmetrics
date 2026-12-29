@@ -320,6 +320,8 @@ def _validate_inputs(
     # Ensure reference corpus is properly of a type Sequence[Sequence[str]]
     if all(isinstance(ref, str) for ref in ref_corpus):
         ref_corpus = [ref_corpus] if len(hypothesis_corpus) == 1 else [[ref] for ref in ref_corpus]  # type: ignore
+    else:
+        ref_corpus = [[ref] if isinstance(ref, str) else ref for ref in ref_corpus]
 
     if hypothesis_corpus and all(ref for ref in ref_corpus) and len(ref_corpus) != len(hypothesis_corpus):
         raise ValueError(f"Corpus has different size {len(ref_corpus)} != {len(hypothesis_corpus)}")

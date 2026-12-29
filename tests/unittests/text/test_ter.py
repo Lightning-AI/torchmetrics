@@ -207,3 +207,9 @@ def test_ter_shifts_a_block_of_ten_words_at_once():
         preds, targets, normalized=False, no_punct=False, asian_support=False, case_sensitive=False
     )
     assert translation_edit_rate(preds, targets) == expected
+
+
+def test_ter_mixed_string_and_list_references():
+    """A bare string reference counts as one reference, also when other samples have a list of them."""
+    preds = ["welcome", "switch off"]
+    assert translation_edit_rate(preds, ["welcome", ["lights out", "switch off"]]) == tensor(0.0)
