@@ -464,6 +464,30 @@ def test_corner_case_max_fpr(max_fpr):
     assert metric(preds, target) == 0.0
 
 
+@pytest.mark.parametrize("max_fpr", [0.5, 0.8])
+def test_binary_auroc_max_fpr_at_or_beyond_last_sampled_fpr(max_fpr):
+    """Check partial AUROC with custom thresholds when max_fpr reaches or exceeds fpr[-1]."""
+    preds = torch.tensor([0.9, 0.7, 0.4, 0.1])
+    target = torch.tensor([1, 0, 1, 0])
+    grid = [0.4, 0.7, 0.9]
+
+    expected = binary_auroc(preds, target, thresholds=None, max_fpr=max_fpr)
+    functional_res = binary_auroc(preds, target, thresholds=grid, max_fpr=max_fpr)
+    class_res = BinaryAUROC(thresholds=grid, max_fpr=max_fpr)(preds, target)
+
+    assert torch.allclose(functional_res, expected)
+    assert torch.allclose(class_res, expected)
+
+    # Diagonal curve ending before max_fpr must stay at 0.5 after McClish standardization
+    rand_res = binary_auroc(
+        torch.tensor([0.8, 0.8, 0.2, 0.2]),
+        torch.tensor([1, 0, 1, 0]),
+        thresholds=[0.5, 0.9],
+        max_fpr=0.8,
+    )
+    assert torch.allclose(rand_res, torch.tensor(0.5))
+
+
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="test requires MPS")
 def test_binary_auroc_mps_large_input():
     """Test that binary AUROC on MPS matches CPU for inputs above 65535 elements, see issue #1727."""
