@@ -246,26 +246,22 @@ def _calculate_iou(
     pred_area = pred_areas[pred_color]
     target_area = target_areas[target_color]
     pred_void_area = intersection_areas.get((pred_color, void_color), 0)
-    void_target_area = intersection_areas.get((void_color, target_color), 0)
-    union = pred_area - pred_void_area + target_area - void_target_area - intersection
+    union = pred_area - pred_void_area + target_area - intersection
     return intersection / union
 
 
 def _filter_false_negatives(
     target_areas: dict[_Color, Tensor],
     target_segment_matched: set[_Color],
-    intersection_areas: dict[tuple[_Color, _Color], Tensor],
     void_color: tuple[int, int],
 ) -> Iterator[int]:
     """Filter false negative segments and yield their category IDs.
 
     False negatives occur when a ground truth segment is not matched with a prediction.
-    Areas that are mostly void in the prediction are ignored.
 
     Args:
         target_areas: Mapping from colors of the ground truth segments to their extents.
         target_segment_matched: Set of ground truth segments that have been matched to a prediction.
-        intersection_areas: Mapping from tuples of `(pred_color, target_color)` to their extent.
         void_color: An additional color that is masked out during metrics calculation.
 
     Yields:
@@ -275,9 +271,7 @@ def _filter_false_negatives(
     false_negative_colors = set(target_areas) - target_segment_matched
     false_negative_colors.discard(void_color)
     for target_color in false_negative_colors:
-        void_target_area = intersection_areas.get((void_color, target_color), 0)
-        if void_target_area / target_areas[target_color] <= 0.5:
-            yield target_color[0]
+        yield target_color[0]
 
 
 def _filter_false_positives(
@@ -376,7 +370,7 @@ def _panoptic_quality_update_sample(
         elif target_color[0] in stuffs_modified_metric and iou > 0:
             iou_sum[continuous_id] += iou
 
-    for cat_id in _filter_false_negatives(target_areas, target_segment_matched, intersection_areas, void_color):
+    for cat_id in _filter_false_negatives(target_areas, target_segment_matched, void_color):
         if cat_id not in stuffs_modified_metric:
             continuous_id = cat_id_to_continuous_id[cat_id]
             false_negatives[continuous_id] += 1
