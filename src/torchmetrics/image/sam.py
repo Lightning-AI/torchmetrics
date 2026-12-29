@@ -19,7 +19,6 @@ from typing_extensions import Literal
 
 from torchmetrics.functional.image.sam import _sam_compute, _sam_update
 from torchmetrics.metric import Metric
-from torchmetrics.utilities import rank_zero_warn
 from torchmetrics.utilities.data import dim_zero_cat
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -41,8 +40,12 @@ class SpectralAngleMapper(Metric):
 
     As output of `forward` and `compute` the metric returns the following output
 
-    - ``sam`` (:class:`~torch.Tensor`): if ``reduction!='none'`` returns float scalar tensor with average SAM value
-      over sample else returns tensor of shape ``(N,)`` with SAM values per sample
+    - ``sam`` (:class:`~torch.Tensor`): a scalar mean or sum, or a tensor of shape ``(N,H,W)`` with one angle
+      per pixel for ``reduction='none'`` or ``None``.
+
+    .. note::
+        With no reduction, the metric stores one angle per pixel across updates. When setting ``compute_groups``
+        manually in a ``MetricCollection``, keep it separate from metrics that store the input images.
 
     Args:
         reduction: a method to reduce metric score over labels.
@@ -73,8 +76,7 @@ class SpectralAngleMapper(Metric):
     plot_lower_bound: float = 0.0
     plot_upper_bound: float = 1.0
 
-    preds: List[Tensor]
-    target: List[Tensor]
+    sam_scores: List[Tensor]
     sum_sam: Tensor
     numel: Tensor
 
@@ -89,12 +91,7 @@ class SpectralAngleMapper(Metric):
                 f"The `reduction` {reduction} is not valid. Valid options are `elementwise_mean`, `sum`, `none`, None."
             )
         if reduction == "none" or reduction is None:
-            rank_zero_warn(
-                "Metric `SpectralAngleMapper` will save all targets and predictions in the buffer when using"
-                "`reduction=None` or `reduction='none'. For large datasets, this may lead to a large memory footprint."
-            )
-            self.add_state("preds", default=[], dist_reduce_fx="cat")
-            self.add_state("target", default=[], dist_reduce_fx="cat")
+            self.add_state("sam_scores", default=[], dist_reduce_fx="cat")
         else:
             self.add_state("sum_sam", tensor(0.0), dist_reduce_fx="sum")
             self.add_state("numel", tensor(0), dist_reduce_fx="sum")
@@ -104,8 +101,7 @@ class SpectralAngleMapper(Metric):
         """Update state with predictions and targets."""
         preds, target = _sam_update(preds, target)
         if self.reduction == "none" or self.reduction is None:
-            self.preds.append(preds)
-            self.target.append(target)
+            self.sam_scores.append(_sam_compute(preds, target, reduction="none"))
         else:
             sam_score = _sam_compute(preds, target, reduction="sum")
             self.sum_sam += sam_score
@@ -115,10 +111,19 @@ class SpectralAngleMapper(Metric):
     def compute(self) -> Tensor:
         """Compute spectra over state."""
         if self.reduction == "none" or self.reduction is None:
-            preds = dim_zero_cat(self.preds)
-            target = dim_zero_cat(self.target)
-            return _sam_compute(preds, target, self.reduction)
+            return dim_zero_cat(self.sam_scores)
         return self.sum_sam / self.numel if self.reduction == "elementwise_mean" else self.sum_sam
+
+    def _load_from_state_dict(self, state_dict: dict, prefix: str, *args: Any, **kwargs: Any) -> None:
+        """Convert persistent states saved when unreduced SAM stored the input batches."""
+        preds, target, scores = (prefix + key for key in ("preds", "target", "sam_scores"))
+        has_inputs = preds in state_dict and target in state_dict
+        if self.reduction in ("none", None) and scores not in state_dict and has_inputs:
+            state_dict[scores] = [
+                _sam_compute(p, t, reduction="none")
+                for p, t in zip(state_dict.pop(preds), state_dict.pop(target), strict=True)
+            ]
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None

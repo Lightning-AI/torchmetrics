@@ -99,6 +99,37 @@ class TestSpectralAngleMapper(MetricTester):
         self.run_precision_test_gpu(preds, target, SpectralAngleMapper, spectral_angle_mapper)
 
 
+@pytest.mark.parametrize("reduction", ["none", None])
+def test_sam_unreduced_state(reduction):
+    """Keep one angle per pixel even when the input buffers are reused between updates."""
+    metric = SpectralAngleMapper(reduction=reduction)
+    preds = torch.empty(2, 16, 4, 5, dtype=torch.double)
+    target = torch.empty_like(preds)
+    expected = []
+    for size in (2, 1):
+        preds.uniform_()
+        target.uniform_()
+        expected.append(_reference_sam(preds[:size], target[:size], reduction="none"))
+        metric.update(preds[:size], target[:size])
+
+    angles = torch.cat(expected)
+    torch.testing.assert_close(metric.compute(), angles)
+    assert sum(t.numel() for state in metric.metric_state.values() for t in state) == angles.numel()
+
+
+@pytest.mark.parametrize("reduction", ["none", None])
+def test_sam_load_legacy_state(reduction):
+    """Restore previously persisted image batches before appending a new batch."""
+    metric = SpectralAngleMapper(reduction=reduction)
+    metric.persistent(True)
+    container = torch.nn.ModuleDict({"sam": metric})
+    preds, target = torch.rand(2, 3, 8, 4, 5, dtype=torch.double)
+    container.load_state_dict({"sam.preds": [preds[:2]], "sam.target": [target[:2]]})
+    metric.update(preds[2:], target[2:])
+
+    torch.testing.assert_close(metric.compute(), _reference_sam(preds, target, reduction="none"))
+
+
 def test_error_on_different_shape(metric_class=SpectralAngleMapper):
     """Test that error is raised if preds and target have different shape."""
     metric = metric_class()
