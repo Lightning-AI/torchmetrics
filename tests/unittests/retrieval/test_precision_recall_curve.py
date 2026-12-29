@@ -21,7 +21,7 @@ from numpy import array
 from torch import Tensor, tensor
 from typing_extensions import Literal
 
-from torchmetrics.retrieval import RetrievalPrecisionRecallCurve
+from torchmetrics.retrieval import RetrievalPrecisionRecallCurve, RetrievalRecallAtFixedPrecision
 from torchmetrics.retrieval.base import _retrieval_aggregate
 from unittests._helpers import seed_all
 from unittests._helpers.testers import Metric, MetricTester
@@ -203,3 +203,14 @@ def test_plot_axis_labels() -> None:
     assert isinstance(ax, matplotlib.axes.Axes)
     assert ax.get_xlabel() == "Recall"
     assert ax.get_ylabel() == "Precision"
+
+
+def test_recall_at_fixed_precision_best_k():
+    """Check that ``best_k`` is the smallest k that reaches the maximum recall."""
+    indexes = tensor([0, 0, 0, 0, 1, 1, 1])
+    preds = tensor([0.4, 0.01, 0.5, 0.6, 0.2, 0.3, 0.5])
+    target = tensor([True, False, False, True, True, False, True])
+    metric = RetrievalRecallAtFixedPrecision(min_precision=0.5)
+    max_recall, best_k = metric(preds, target, indexes=indexes)
+    assert max_recall == 1.0
+    assert best_k == 3

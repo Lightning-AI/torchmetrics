@@ -72,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed `MultilabelRankingLoss` undercounting samples when a batch has no relevant/irrelevant label pairs ([#3672](https://github.com/Lightning-AI/torchmetrics/pull/3672))
 
+- Fixed `RetrievalRecallAtFixedPrecision` returning the largest `k` that reaches the maximum recall as `best_k` instead of the smallest one ([#3876](https://github.com/Lightning-AI/torchmetrics/pull/3876))
+
 - Fixed ROC, AUROC, precision-recall curve, average precision and the metrics built on them returning wrong values, or intermittently raising an index error, on MPS when `thresholds=None` and the predictions have 65536 or more distinct values ([#3625](https://github.com/Lightning-AI/torchmetrics/pull/3625))
 
 - Fixed aggregation metrics with a float `nan_strategy` overwriting the `value` and `weight` tensors passed to `update`, which also gave `MeanMetric` wrong weights for broadcast weight tensors ([#3527](https://github.com/Lightning-AI/torchmetrics/pull/3527))
