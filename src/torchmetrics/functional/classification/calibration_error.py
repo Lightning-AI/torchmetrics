@@ -42,11 +42,12 @@ def _binning_bucketize(
 
     """
     accuracies = accuracies.to(dtype=confidences.dtype)
-    acc_bin = torch.zeros(len(bin_boundaries), device=confidences.device, dtype=confidences.dtype)
-    conf_bin = torch.zeros(len(bin_boundaries), device=confidences.device, dtype=confidences.dtype)
-    count_bin = torch.zeros(len(bin_boundaries), device=confidences.device, dtype=confidences.dtype)
+    n_bins = len(bin_boundaries) - 1
+    acc_bin = torch.zeros(n_bins, device=confidences.device, dtype=confidences.dtype)
+    conf_bin = torch.zeros(n_bins, device=confidences.device, dtype=confidences.dtype)
+    count_bin = torch.zeros(n_bins, device=confidences.device, dtype=confidences.dtype)
 
-    indices = torch.bucketize(confidences, bin_boundaries, right=True) - 1
+    indices = (torch.bucketize(confidences, bin_boundaries, right=True) - 1).clamp(0, n_bins - 1)
 
     count_bin.scatter_add_(dim=0, index=indices, src=torch.ones_like(confidences))
 

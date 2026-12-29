@@ -285,3 +285,14 @@ def test_wrapper_class(metric, kwargs, base_metric=CalibrationError):
         instance = base_metric(**kwargs)
         assert isinstance(instance, metric)
         assert isinstance(instance, Metric)
+
+
+@pytest.mark.parametrize("norm", ["l1", "l2", "max"])
+@pytest.mark.parametrize(
+    ("preds", "n_bins", "expected"),
+    [([0.6, 1.0], 2, 0.3), ([0.5, 1.0], 1, 0.25), ([0.6, 0.999999], 2, 0.3)],
+)
+def test_confidence_of_one_goes_to_last_bin(preds, n_bins, expected, norm):
+    """Test that a confidence of exactly 1.0 is counted in the last bin."""
+    result = binary_calibration_error(torch.tensor(preds), torch.tensor([1, 0]), n_bins=n_bins, norm=norm)
+    assert result.item() == pytest.approx(expected, abs=1e-5)
