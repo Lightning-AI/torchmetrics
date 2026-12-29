@@ -91,13 +91,20 @@ def _binary_auroc_compute(
         return _auc_compute_without_check(fpr, tpr, 1.0)
 
     _device = fpr.device if isinstance(fpr, Tensor) else fpr[0].device
-    max_area: Tensor = tensor(max_fpr, device=_device)
+    max_area: Tensor = tensor(max_fpr, device=_device, dtype=fpr.dtype)
     # Add a single point at max_fpr and interpolate its tpr value
     stop = torch.bucketize(max_area, fpr, out_int32=True, right=True)
-    weight = (max_area - fpr[stop - 1]) / (fpr[stop] - fpr[stop - 1])
-    interp_tpr: Tensor = torch.lerp(tpr[stop - 1], tpr[stop], weight)
-    tpr = torch.cat([tpr[:stop], interp_tpr.view(1)])
-    fpr = torch.cat([fpr[:stop], max_area.view(1)])
+    if stop < fpr.numel():
+        weight = (max_area - fpr[stop - 1]) / (fpr[stop] - fpr[stop - 1])
+        interp_tpr: Tensor = torch.lerp(tpr[stop - 1], tpr[stop], weight)
+        tpr = torch.cat([tpr[:stop], interp_tpr.view(1)])
+        fpr = torch.cat([fpr[:stop], max_area.view(1)])
+    elif max_area > fpr[-1]:
+        one = torch.ones_like(max_area)
+        weight = (max_area - fpr[-1]) / (one - fpr[-1])
+        interp_tpr = torch.lerp(tpr[-1], one, weight)
+        tpr = torch.cat([tpr, interp_tpr.view(1)])
+        fpr = torch.cat([fpr, max_area.view(1)])
 
     # Compute partial AUC
     partial_auc = _auc_compute_without_check(fpr, tpr, 1.0)
