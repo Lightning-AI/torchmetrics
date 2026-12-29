@@ -362,6 +362,27 @@ class TestMeanError(MetricTester):
         self.run_precision_test_gpu(preds, target, metric_class, metric_functional)
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_mean_absolute_error_half_large_batch(device):
+    """MAE should be independent of batching when the sum of errors exceeds the FP16 range."""
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("test requires cuda")
+
+    preds = torch.ones(65536, dtype=torch.float16, device=device)
+    target = torch.zeros_like(preds)
+    metric = MeanAbsoluteError().to(device)
+    metric.update(preds, target)
+    batched = metric.compute()
+
+    metric.reset()
+    for pred_chunk, target_chunk in zip(preds.chunk(2), target.chunk(2)):
+        metric.update(pred_chunk, target_chunk)
+
+    assert metric.compute() == 1
+    assert batched == 1
+    assert mean_absolute_error(preds, target) == 1
+
+
 @pytest.mark.parametrize(
     "metric_class",
     [

@@ -36,7 +36,9 @@ def _mean_absolute_error_update(preds: Tensor, target: Tensor, num_outputs: int)
         target = target.view(-1)
     preds = preds if preds.is_floating_point else preds.float()  # type: ignore[truthy-function] # todo
     target = target if target.is_floating_point else target.float()  # type: ignore[truthy-function] # todo
-    sum_abs_error = torch.sum(torch.abs(preds - target), dim=0)
+    # The sum can exceed the float16 range even when the mean is small.
+    errors = torch.abs(preds - target)
+    sum_abs_error = torch.sum(errors, dim=0, dtype=torch.float32 if errors.dtype == torch.float16 else None)
     return sum_abs_error, target.shape[0]
 
 
@@ -67,7 +69,7 @@ def mean_absolute_error(preds: Tensor, target: Tensor, num_outputs: int = 1) -> 
         num_outputs: Number of outputs in multioutput setting
 
     Return:
-        Tensor with MAE
+        Tensor with MAE. For ``float16`` absolute errors, the sum and the result use ``float32``.
 
     Example:
         >>> from torchmetrics.functional.regression import mean_absolute_error
