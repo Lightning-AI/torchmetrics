@@ -75,8 +75,8 @@ class PanopticQuality(Metric):
         stuffs:
             Set of ``category_id`` for uncountable stuffs.
         allow_unknown_preds_category:
-            Boolean flag to specify if unknown categories in the predictions are to be ignored in the metric
-            computation or raise an exception when found.
+            If true, unknown predicted categories are treated as void. They do not match target segments,
+            but their pixels do not remove valid target areas from the metric. Otherwise, they raise an exception.
         return_sq_and_rq:
             Boolean flag to specify if Segmentation Quality and Recognition Quality should be also returned.
         return_per_class:
@@ -312,8 +312,8 @@ class ModifiedPanopticQuality(Metric):
         stuffs:
             Set of ``category_id`` for uncountable stuffs.
         allow_unknown_preds_category:
-            Boolean flag to specify if unknown categories in the predictions are to be ignored in the metric
-            computation or raise an exception when found.
+            If true, unknown predicted categories are treated as void. They do not match target segments,
+            but their pixels do not remove valid target areas from the metric. Otherwise, they raise an exception.
 
 
     Raises:
