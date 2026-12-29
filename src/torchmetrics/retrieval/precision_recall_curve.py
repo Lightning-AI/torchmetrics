@@ -49,7 +49,9 @@ def _retrieval_recall_at_fixed_precision(
 
     """
     try:
-        max_recall, best_k = max((r, k) for p, r, k in zip(precision, recall, top_k) if p >= min_precision)
+        max_recall, best_k = max(
+            ((r, k) for p, r, k in zip(precision, recall, top_k) if p >= min_precision), key=lambda x: x[0]
+        )
 
     except ValueError:
         max_recall = torch.tensor(0.0, device=recall.device, dtype=recall.dtype)
