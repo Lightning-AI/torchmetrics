@@ -336,11 +336,13 @@ class TestMulticlassAccuracy(MetricTester):
     @pytest.mark.parametrize(
         ("average", "use_deterministic_algorithms"),
         [
-            (None, True),  # Defaults to "macro", but explicitly included for testing omission
-            # average=`macro` stays on GPU when `use_deterministic` is True. Otherwise syncs in `bincount`
+            (None, False),  # Defaults to "macro", but explicitly included for testing omission
+            (None, True),
+            ("macro", False),
             ("macro", True),
             ("micro", False),
             ("micro", True),
+            ("weighted", False),
             ("weighted", True),
         ],
     )
@@ -358,13 +360,14 @@ class TestMulticlassAccuracy(MetricTester):
             num_classes: int,
         ) -> torch.Tensor:
             prev_sync_debug_mode = torch.cuda.get_sync_debug_mode()
+            prev_deterministic = torch.are_deterministic_algorithms_enabled()
             torch.cuda.set_sync_debug_mode("error")
             try:
                 validate_args = False  # `validate_args` will require CPU sync for exceptions
-                # average = average  #'micro'  # default is `macro` which uses a `_bincount` that does a CPU sync
                 torch.use_deterministic_algorithms(mode=use_deterministic_algorithms)
                 return multiclass_accuracy(preds, target, num_classes, validate_args=validate_args, average=average)
             finally:
+                torch.use_deterministic_algorithms(mode=prev_deterministic)
                 torch.cuda.set_sync_debug_mode(prev_sync_debug_mode)
 
         self.run_precision_test_gpu(
@@ -375,32 +378,6 @@ class TestMulticlassAccuracy(MetricTester):
             metric_args={"num_classes": NUM_CLASSES},
             dtype=dtype,
         )
-
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires cuda")
-    @pytest.mark.parametrize("dtype", [torch.half, torch.double])
-    @pytest.mark.parametrize(
-        ("average", "use_deterministic_algorithms"),
-        [
-            # If you remove from this collection, please add items to `test_multiclass_accuracy_gpu_sync_points`
-            (None, False),
-            ("macro", False),
-            ("weighted", False),
-        ],
-    )
-    def test_multiclass_accuracy_gpu_sync_points_uptodate(
-        self, inputs, dtype: torch.dtype, average: str, use_deterministic_algorithms: bool
-    ):
-        """Negative test for `test_multiclass_accuracy_gpu_sync_points`, to confirm completeness.
-
-        Tests that `test_multiclass_accuracy_gpu_sync_points` is kept up to date, explicitly validating that known
-        failures still fail, so that if they're fixed they must be added to
-        `test_multiclass_accuracy_gpu_sync_points`.
-
-        """
-        with pytest.raises(RuntimeError, match="called a synchronizing CUDA operation"):
-            self.test_multiclass_accuracy_gpu_sync_points(
-                inputs=inputs, dtype=dtype, average=average, use_deterministic_algorithms=use_deterministic_algorithms
-            )
 
 
 def test_multiclass_accuracy_macro_large_num_classes():

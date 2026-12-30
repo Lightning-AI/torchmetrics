@@ -136,6 +136,37 @@ def test_bincount(use_deterministic_algorithms):
     assert torch.allclose(res1, res3)
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires gpu")
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int32, torch.int64])
+@pytest.mark.parametrize("minlength", [1, 4, 1000])
+@pytest.mark.parametrize("size", [0, 1, 10_000])
+def test_bincount_cuda_matches_cpu(size, minlength, dtype):
+    """Test that counting on GPU gives the same result as on CPU."""
+    x = torch.randint(min(minlength, 256), size=(size,), dtype=dtype)
+    res = _bincount(x.cuda(), minlength=minlength)
+    assert res.dtype == torch.int64
+    assert torch.equal(res.cpu(), torch.bincount(x, minlength=minlength))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires gpu")
+def test_bincount_cuda_out_of_range():
+    """Test that values outside the range do not end up in another bin on GPU."""
+    x = torch.tensor([0, 1, 2, 2, 3, 4, 50, -1], device="cuda")
+    assert _bincount(x, minlength=3).tolist() == [1, 1, 2]
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires gpu")
+def test_bincount_cuda_does_not_sync():
+    """Test that counting on GPU does not wait for the device when the number of bins is known."""
+    x = torch.randint(10, size=(100,), device="cuda")
+    mode = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        _bincount(x, minlength=10)
+    finally:
+        torch.cuda.set_sync_debug_mode(mode)
+
+
 @pytest.mark.parametrize(("metric_class", "expected"), [(MeanSquaredError, False), (PearsonCorrCoef, True)])
 def test_check_full_state_update_fn(capsys, metric_class, expected):
     """Test that the check function works as it should."""

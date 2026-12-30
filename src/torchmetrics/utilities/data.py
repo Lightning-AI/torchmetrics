@@ -180,6 +180,10 @@ def _bincount(x: Tensor, minlength: Optional[int] = None) -> Tensor:
     `torch.arange` and `torch.eq` in these scenarios. A small performance hit can expected and higher memory consumption
     as `[batch_size, mincount]` tensor needs to be initialized compared to native ``torch.bincount``.
 
+    On CUDA, ``torch.bincount`` reads the largest value back to the host to size its output, which blocks until the GPU
+    has caught up. If ``minlength`` is given, ``torch.histc`` with fixed limits is used instead, which does not need
+    that. In this case values outside ``[0, minlength)`` are not counted.
+
     Args:
         x: tensor to count
         minlength: minimum length to count
@@ -193,12 +197,18 @@ def _bincount(x: Tensor, minlength: Optional[int] = None) -> Tensor:
         tensor([3, 2, 4])
 
     """
+    has_fixed_length = minlength is not None
     if minlength is None:
         minlength = len(torch.unique(x))
 
     if torch.are_deterministic_algorithms_enabled() or _XLA_AVAILABLE or x.is_mps:
         mesh = torch.arange(minlength, device=x.device).repeat(len(x), 1)
         return torch.eq(x.reshape(-1, 1), mesh).sum(dim=0)
+
+    if x.is_cuda and has_fixed_length:
+        # `histc` includes the upper limit in the last bin, so use one extra bin and drop it
+        n_bins = minlength + 1
+        return torch.histc(x.long(), bins=n_bins, min=0, max=n_bins)[:minlength]
 
     return torch.bincount(x, minlength=minlength)
 
