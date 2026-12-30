@@ -81,7 +81,7 @@ def _get_characters(sentence: str, whitespace: bool) -> list[str]:
     """
     if whitespace:
         return list(sentence)
-    return list(sentence.strip().replace(" ", ""))
+    return list("".join(sentence.split()))
 
 
 def _separate_word_and_punctuation(word: str) -> list[str]:
@@ -550,7 +550,7 @@ def chrf_score(
         beta:
             A parameter determining an importance of recall w.r.t. precision. If `beta=1`, their importance is equal.
         lowercase: An indication whether to enable case-insensitivity.
-        whitespace: An indication whether to keep whitespaces during character n-gram extraction.
+        whitespace: Whether to keep whitespace, including tabs and non-breaking spaces, in character n-grams.
         return_sentence_level_score: An indication whether a sentence-level chrF/chrF++ score to be returned.
 
     Return:
