@@ -176,6 +176,23 @@ def test_chrf_keeps_reference_n_grams_of_a_zero_scoring_sentence():
     assert torch.allclose(chrf_score(preds, targets), expected, atol=1e-6)
 
 
+@pytest.mark.parametrize("whitespace", [False, True])
+@pytest.mark.parametrize(
+    ("pred", "target"),
+    [
+        ("আমি বাংলা ভাষায় কাজ করি", "আমি\u00a0বাংলা ভাষায় কাজ করি"),
+        ("the cat sat on the mat", "the\tcat sat\non the mat"),
+    ],
+)
+def test_chrf_internal_unicode_whitespace(pred, target, whitespace):
+    """Check that internal whitespace is handled consistently with SacreBLEU."""
+    preds, targets = [pred], [[target]]
+    expected = _reference_sacrebleu_chrf(
+        preds, targets, char_order=6, word_order=2, lowercase=False, whitespace=whitespace
+    )
+    assert torch.allclose(chrf_score(preds, targets, whitespace=whitespace), expected, atol=1e-6)
+
+
 def test_chrf_does_not_reward_a_degraded_hypothesis():
     """Test that replacing one hypothesis with a worse one cannot raise the corpus-level score."""
     targets = [["the cat sat on a mat"], ["hello there my friend"]]
