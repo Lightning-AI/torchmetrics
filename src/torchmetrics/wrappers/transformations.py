@@ -20,13 +20,8 @@ from torchmetrics.metric import Metric
 from torchmetrics.wrappers.abstract import WrapperMetric
 
 
-class MetricInputTransformer(WrapperMetric):
-    """Abstract base class for metric input transformations.
-
-    Input transformations are characterized by them applying a transformation to the input data of a metric, and then
-    forwarding all calls to the wrapped metric with modifications applied.
-
-    """
+class _InputWrapper(WrapperMetric):
+    """Delegate state management to the wrapped metric or collection."""
 
     def __init__(self, wrapped_metric: Union[Metric, MetricCollection], **kwargs: dict[str, Any]) -> None:
         super().__init__(**kwargs)
@@ -36,6 +31,24 @@ class MetricInputTransformer(WrapperMetric):
                 f"`torchmetrics.MetricsCollection`but received {wrapped_metric}"
             )
         self.wrapped_metric = wrapped_metric
+
+    def compute(self) -> Any:
+        """Wrap the compute call of the underlying metric."""
+        return self.wrapped_metric.compute()
+
+    def reset(self) -> None:
+        """Wrap the reset call of the underlying metric."""
+        self.wrapped_metric.reset()
+        super().reset()
+
+
+class MetricInputTransformer(_InputWrapper):
+    """Abstract base class for metric input transformations.
+
+    Input transformations are characterized by them applying a transformation to the input data of a metric, and then
+    forwarding all calls to the wrapped metric with modifications applied.
+
+    """
 
     def transform_pred(self, pred: torch.Tensor) -> torch.Tensor:
         """Define transform operations on the prediction data.
@@ -66,19 +79,54 @@ class MetricInputTransformer(WrapperMetric):
         args = self._wrap_transform(*args)
         self.wrapped_metric.update(*args, **kwargs)
 
-    def compute(self) -> Any:
-        """Wrap the compute call of the underlying metric."""
-        return self.wrapped_metric.compute()
-
     def forward(self, *args: torch.Tensor, **kwargs: dict[str, Any]) -> Any:
         """Wrap the forward call of the underlying metric."""
         args = self._wrap_transform(*args)
         return self.wrapped_metric.forward(*args, **kwargs)
 
-    def reset(self) -> None:
-        """Wrap the reset call of the underlying metric."""
-        self.wrapped_metric.reset()
-        super().reset()
+
+class MaskedMetric(_InputWrapper):
+    """Select valid predictions and targets before passing them to a metric.
+
+    Args:
+        wrapped_metric: A metric or collection accepting predictions and targets.
+
+    Pass a boolean ``mask`` to each call or update. Its shape must match the leading dimensions of both inputs.
+    Each true entry selects one observation. For example, a mask of shape ``(batch, time)`` selects rows from
+    logits of shape ``(batch, time, classes)`` and labels of shape ``(batch, time)``. Trailing dimensions are
+    preserved. The wrapped metric determines how empty selections are handled.
+
+    Example:
+        >>> import torch
+        >>> from torchmetrics.regression import MeanSquaredError
+        >>> from torchmetrics.wrappers import MaskedMetric
+        >>> metric = MaskedMetric(MeanSquaredError())
+        >>> preds = torch.tensor([[1., 3.], [2., 9.]])
+        >>> target = torch.tensor([[0., 2.], [1., 0.]])
+        >>> valid = torch.tensor([[True, True], [True, False]])
+        >>> metric(preds, target, mask=valid)
+        tensor(1.)
+
+    """
+
+    @staticmethod
+    def _select(preds: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        if not isinstance(mask, torch.Tensor) or mask.dtype != torch.bool:
+            raise TypeError("Expected `mask` to be a boolean tensor.")
+        if mask.ndim == 0 or mask.shape != preds.shape[: mask.ndim] or mask.shape != target.shape[: mask.ndim]:
+            raise ValueError(
+                f"Expected a non-scalar mask matching the leading dimensions of preds and target, "
+                f"got mask={mask.shape}, preds={preds.shape}, target={target.shape}."
+            )
+        return preds[mask], target[mask]
+
+    def update(self, preds: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> None:
+        """Accumulate the selected observations."""
+        self.wrapped_metric.update(*self._select(preds, target, mask))
+
+    def forward(self, preds: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> Any:
+        """Compute the batch result and accumulate the selected observations."""
+        return self.wrapped_metric(*self._select(preds, target, mask))
 
 
 class LambdaInputTransformer(MetricInputTransformer):
