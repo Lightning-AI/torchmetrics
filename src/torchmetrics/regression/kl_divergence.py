@@ -113,7 +113,9 @@ class KLDivergence(Metric):
 
     def update(self, p: Tensor, q: Tensor) -> None:
         """Update metric states with predictions and targets."""
-        measures, total = _kld_update(p, q, self.log_prob)
+        # Preserve per-row dtype for unreduced output and explicitly low-precision metric states.
+        keep_dtype = self.reduction in ["none", None] or self.dtype in (torch.float16, torch.bfloat16)
+        measures, total = _kld_update(p, q, self.log_prob, keep_dtype=keep_dtype)
         if self.reduction is None or self.reduction == "none":
             cast(List[Tensor], self.measures).append(measures)
         else:
