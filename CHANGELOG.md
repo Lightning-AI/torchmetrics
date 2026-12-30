@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
--
+- Reduced the time complexity of `KendallRankCorrCoef` from `O(n^2)` to `O(n log n)` ([#XXXX](https://github.com/Lightning-AI/torchmetrics/pull/XXXX))
 
 
 ### Deprecated

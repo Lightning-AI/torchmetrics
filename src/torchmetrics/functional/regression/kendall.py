@@ -58,31 +58,77 @@ def _sort_on_first_sequence(x: Tensor, y: Tensor) -> tuple[Tensor, Tensor]:
     return x.T, y.T
 
 
-def _concordant_element_sum(x: Tensor, y: Tensor, i: int) -> Tensor:
-    """Count a total number of concordant pairs in a single sequence."""
-    return torch.logical_and(x[i] < x[(i + 1) :], y[i] < y[(i + 1) :]).sum(0).unsqueeze(0)
+def _count_inversions(permutation: Tensor) -> Tensor:
+    """Count pairs that appear in descending order in each row of ``permutation``.
+
+    Every row has to be a permutation of ``0, ..., n - 1``. Two values first differ in exactly one bit, counted from the
+    most significant one. For each bit, the values are kept grouped by their higher bits, so the inversions decided by
+    that bit are the ones that precede a zero within its group. A group of a permutation always fills the same slice as
+    its values, which means that the values can be regrouped for the next bit without sorting. This takes
+    ``O(n * log(n))`` time and ``O(n)`` memory.
+
+    """
+    n = permutation.shape[1]
+    position = torch.arange(n, device=permutation.device).expand_as(permutation)
+    inversions = torch.zeros(permutation.shape[0], dtype=torch.long, device=permutation.device)
+    for bit in reversed(range(max(n - 1, 0).bit_length())):
+        is_one = (permutation >> bit) & 1
+        group_start = (permutation >> (bit + 1)) << (bit + 1)
+        ones_before = is_one.cumsum(dim=1) - is_one
+        ones_before = ones_before - ones_before.gather(1, group_start)
+        inversions += (ones_before * (1 - is_one)).sum(dim=1)
+        # Stable partition of each group: zeros move to its front, ones start ``2**bit`` positions after its beginning
+        new_position = torch.where(is_one.bool(), group_start + (1 << bit) + ones_before, position - ones_before)
+        permutation = torch.empty_like(permutation).scatter_(1, new_position, permutation)
+    return inversions
 
 
-def _count_concordant_pairs(preds: Tensor, target: Tensor) -> Tensor:
-    """Count a total number of concordant pairs in given sequences."""
-    return torch.cat([_concordant_element_sum(preds, target, i) for i in range(preds.shape[0])]).sum(0)
+def _count_tied_pairs(is_new_value: Tensor) -> Tensor:
+    """Count tied pairs in sorted rows, given a mask of the elements that differ from their predecessor."""
+    position = torch.arange(is_new_value.shape[1], device=is_new_value.device).expand_as(is_new_value)
+    run_start = (position * is_new_value).cummax(dim=1).values
+    return (position - run_start).sum(dim=1)
 
 
-def _discordant_element_sum(x: Tensor, y: Tensor, i: int) -> Tensor:
-    """Count a total number of discordant pairs in a single sequences."""
-    return (
-        torch.logical_or(
-            torch.logical_and(x[i] > x[(i + 1) :], y[i] < y[(i + 1) :]),
-            torch.logical_and(x[i] < x[(i + 1) :], y[i] > y[(i + 1) :]),
-        )
-        .sum(0)
-        .unsqueeze(0)
-    )
+def _is_new_value(x: Tensor) -> Tensor:
+    """Mark the elements of each row which differ from the preceding one."""
+    return torch.cat([torch.ones_like(x[:, :1], dtype=torch.bool), x[:, 1:] != x[:, :-1]], dim=1)
 
 
-def _count_discordant_pairs(preds: Tensor, target: Tensor) -> Tensor:
-    """Count a total number of discordant pairs in given sequences."""
-    return torch.cat([_discordant_element_sum(preds, target, i) for i in range(preds.shape[0])]).sum(0)
+def _count_concordant_and_discordant_pairs(preds: Tensor, target: Tensor) -> tuple[Tensor, Tensor]:
+    """Count a total number of concordant and discordant pairs in given sequences with Knight's algorithm.
+
+    See `A Computer Method for Calculating Kendall's Tau with Ungrouped Data` (Knight, 1966). Pairs with a ``nan`` are
+    neither concordant nor discordant.
+
+    """
+    is_valid = ~(preds.isnan() | target.isnan())
+    if not is_valid.all():
+        counts = [
+            _count_concordant_and_discordant_pairs(preds[mask, i : i + 1], target[mask, i : i + 1])
+            for i, mask in enumerate(is_valid.T)
+        ]
+        concordant_pairs, discordant_pairs = zip(*counts)
+        return torch.cat(concordant_pairs), torch.cat(discordant_pairs)
+
+    preds, target = preds.T, target.T
+    n_total = preds.shape[1]
+
+    # Order by ``target`` and break ties by ``preds``
+    preds, order = preds.sort(dim=1)
+    target, order = target.gather(1, order).sort(dim=1, stable=True)
+    preds = preds.gather(1, order)
+    target_is_new = _is_new_value(target)
+    target_ties = _count_tied_pairs(target_is_new)
+    joint_ties = _count_tied_pairs(target_is_new | _is_new_value(preds))
+
+    # Order by ``preds`` and break ties by ``target``. The pairs that swap places are exactly the discordant ones.
+    preds, order = preds.sort(dim=1, stable=True)
+    preds_ties = _count_tied_pairs(_is_new_value(preds))
+    discordant_pairs = _count_inversions(order)
+
+    untied_pairs = n_total * (n_total - 1) // 2 - preds_ties - target_ties + joint_ties
+    return untied_pairs - discordant_pairs, discordant_pairs
 
 
 def _convert_sequence_to_dense_rank(x: Tensor, sort: bool = False) -> Tensor:
@@ -125,8 +171,7 @@ def _get_metric_metadata(
     """Obtain statistics to calculate metric value."""
     preds, target = _sort_on_first_sequence(preds, target)
 
-    concordant_pairs = _count_concordant_pairs(preds, target)
-    discordant_pairs = _count_discordant_pairs(preds, target)
+    concordant_pairs, discordant_pairs = _count_concordant_and_discordant_pairs(preds, target)
 
     n_total = torch.tensor(preds.shape[0], device=preds.device)
     preds_ties = target_ties = None
