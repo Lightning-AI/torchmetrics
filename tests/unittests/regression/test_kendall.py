@@ -20,7 +20,10 @@ import torch
 from lightning_utilities.core.imports import compare_version
 from scipy.stats import kendalltau
 
-from torchmetrics.functional.regression.kendall import kendall_rank_corrcoef
+from torchmetrics.functional.regression.kendall import (
+    _count_concordant_and_discordant_pairs,
+    kendall_rank_corrcoef,
+)
 from torchmetrics.regression.kendall import KendallRankCorrCoef
 from torchmetrics.utilities.imports import _SCIPY_GREATER_EQUAL_1_8
 from unittests import BATCH_SIZE, EXTRA_DIM, NUM_BATCHES, _Input
@@ -126,3 +129,41 @@ def _adjust_alternative_to_scipy(alternative):
     if alternative is not None and not compare_version("scipy", operator.ge, "1.8.0"):
         return "two-sided"
     return alternative
+
+
+def _brute_force_pair_counts(preds, target):
+    """Count concordant and discordant pairs by comparing every pair of elements."""
+    i, j = torch.triu_indices(len(preds), len(preds), offset=1)
+    preds_less, preds_greater = preds[i] < preds[j], preds[i] > preds[j]
+    target_less, target_greater = target[i] < target[j], target[i] > target[j]
+    concordant = (preds_less & target_less) | (preds_greater & target_greater)
+    discordant = (preds_less & target_greater) | (preds_greater & target_less)
+    return concordant.sum(0), discordant.sum(0)
+
+
+@pytest.mark.parametrize("num_samples", [1, 2, 3, 7, 8, 9, 64, 100])
+@pytest.mark.parametrize("num_values", [1, 3, 1000])
+@pytest.mark.parametrize("with_nan", [False, True])
+def test_kendall_pair_counts(num_samples, num_values, with_nan):
+    """Test the pair counts around powers of two, with few and many ties, and with a different `nan` mask per output."""
+    generator = torch.Generator().manual_seed(num_samples)
+    shape = (num_samples, EXTRA_DIM)
+    preds, target = (torch.randint(num_values, shape, generator=generator).float() for _ in range(2))
+    if with_nan:
+        preds[torch.rand(shape, generator=generator) < 0.2] = float("nan")
+        target[torch.rand(shape, generator=generator) < 0.2] = float("nan")
+
+    concordant, discordant = _count_concordant_and_discordant_pairs(preds, target)
+    expected_concordant, expected_discordant = _brute_force_pair_counts(preds, target)
+    assert torch.equal(concordant, expected_concordant)
+    assert torch.equal(discordant, expected_discordant)
+
+
+@pytest.mark.parametrize("variant", ["b", "c"])
+def test_kendall_large_input(variant):
+    """Test an input size for which comparing every pair of elements is not feasible within a unit test."""
+    generator = torch.Generator().manual_seed(42)
+    preds = torch.randn(50_000, generator=generator)
+    target = preds + torch.randn(50_000, generator=generator)
+    expected = _reference_scipy_kendall(preds, target, alternative=None, variant=variant)
+    assert torch.allclose(kendall_rank_corrcoef(preds, target, variant=variant), expected.float())
