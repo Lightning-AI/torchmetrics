@@ -22,7 +22,7 @@ from torchmetrics.utilities.checks import _check_same_shape
 from torchmetrics.utilities.compute import _safe_xlogy
 
 
-def _kld_update(p: Tensor, q: Tensor, log_prob: bool) -> tuple[Tensor, int]:
+def _kld_update(p: Tensor, q: Tensor, log_prob: bool, keep_dtype: bool = True) -> tuple[Tensor, int]:
     """Update and returns KL divergence scores for each observation and the total number of observations.
 
     Args:
@@ -30,6 +30,7 @@ def _kld_update(p: Tensor, q: Tensor, log_prob: bool) -> tuple[Tensor, int]:
         q: prior or approximate distribution with shape ``[N, d]``
         log_prob: bool indicating if input is log-probabilities or probabilities. If given as probabilities,
             will normalize to make sure the distributes sum to 1
+        keep_dtype: restore matching half-precision inputs to their original dtype before returning rows
 
     """
     _check_same_shape(p, q)
@@ -43,7 +44,7 @@ def _kld_update(p: Tensor, q: Tensor, log_prob: bool) -> tuple[Tensor, int]:
         # Normalize in float32 to avoid overflowing half-precision sums and intermediate gradients.
         low_precision = (torch.float16, torch.bfloat16)
         dtype = p.dtype
-        restore_dtype = dtype == q.dtype and dtype in low_precision
+        restore_dtype = keep_dtype and dtype == q.dtype and dtype in low_precision
         if p.dtype in low_precision:
             p = p.float()
         if q.dtype in low_precision:
@@ -121,5 +122,9 @@ def kl_divergence(
         tensor(0.0853)
 
     """
-    measures, total = _kld_update(p, q, log_prob)
-    return _kld_compute(measures, total, reduction)
+    # Keep probability calculations wide across the batch reduction; cast only the final output.
+    measures, total = _kld_update(p, q, log_prob, keep_dtype=False)
+    result = _kld_compute(measures, total, reduction)
+    if not log_prob and p.dtype == q.dtype and p.dtype in (torch.float16, torch.bfloat16):
+        result = result.to(p.dtype)
+    return result

@@ -160,3 +160,63 @@ def test_kl_half_normalized_gradients(dtype):
     (grad,) = torch.autograd.grad(score, q)
     expected = (1 / q.double().sum() - p.double() / q.double()).half()
     torch.testing.assert_close(grad, expected)
+
+
+@pytest.mark.parametrize(
+    ("reduction", "rows"),
+    [
+        (reduction, rows)
+        for reduction in ("mean", "sum", "none", None)
+        for rows in (10, 7000)
+        if (reduction, rows) != ("mean", 7000)
+    ],
+)
+def test_fp16_batch_reduction(reduction, rows):
+    """A finite mean must not overflow when the intermediate sum is too large."""
+    p = torch.tensor([[0.875, 0.125]], dtype=torch.float16).repeat(rows, 1)
+    q = torch.tensor([[1e-5, 1.0]], dtype=torch.float16).repeat(rows, 1)
+    expected = kl_divergence(p.double(), q.double(), reduction=reduction)
+    actual = kl_divergence(p, q, reduction=reduction)
+    torch.testing.assert_close(actual, expected.half(), rtol=2e-3, atol=1e-4)
+    metric = KLDivergence(reduction=reduction)
+    metric_expected = expected.half() if reduction in ["none", None] else expected.float()
+    torch.testing.assert_close(metric(p, q), metric_expected, rtol=2e-3, atol=1e-4)
+    torch.testing.assert_close(metric.compute(), metric_expected, rtol=2e-3, atol=1e-4)
+    metric.reset()
+    for p_part, q_part in zip(p.split(100), q.split(100)):
+        metric.update(p_part, q_part)
+    torch.testing.assert_close(metric.compute(), metric_expected, rtol=2e-3, atol=1e-4)
+
+
+# Regression contributed by @karlwint in PR #3861:
+# https://github.com/Lightning-AI/torchmetrics/pull/3861#issuecomment-8194461499
+def test_kl_half_large_batch():
+    """Only the batch sum exceeds the half range, not the mean."""
+    half = torch.float16
+    p = torch.tensor([[0.875, 0.125]], dtype=half).repeat(7000, 1)
+    q = torch.tensor([[1e-5, 1.0]], dtype=half).repeat(7000, 1)
+    expected = kl_divergence(p.double(), q.double())
+
+    score = kl_divergence(p, q)
+    assert score.dtype == half
+    torch.testing.assert_close(score, expected.half())
+
+    metric = KLDivergence()
+    metric.update(p, q)
+    result = metric.compute().double()
+    torch.testing.assert_close(result, expected, rtol=1e-3, atol=0)
+
+    assert kl_divergence(p, q, reduction="none").dtype == half
+
+
+def test_kl_half_large_batch_split_updates():
+    """Accumulate a large mean in default float32 state over split updates."""
+    p = torch.tensor([[0.875, 0.125]], dtype=torch.float16).repeat(7000, 1)
+    q = torch.tensor([[1e-5, 1.0]], dtype=torch.float16).repeat(7000, 1)
+    expected = kl_divergence(p.double(), q.double()).float()
+    metric = KLDivergence()
+    for p_part, q_part in zip(p.split(100), q.split(100)):
+        metric.update(p_part, q_part)
+    torch.testing.assert_close(metric.compute(), expected, rtol=1e-3, atol=0)
+    metric.reset()
+    torch.testing.assert_close(metric(p, q), expected, rtol=1e-3, atol=0)
