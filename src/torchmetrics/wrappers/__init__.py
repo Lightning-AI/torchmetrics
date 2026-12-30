@@ -22,6 +22,7 @@ from torchmetrics.wrappers.tracker import MetricTracker
 from torchmetrics.wrappers.transformations import (
     BinaryTargetTransformer,
     LambdaInputTransformer,
+    MaskedMetric,
     MetricInputTransformer,
 )
 
@@ -31,6 +32,7 @@ __all__ = [
     "ClasswiseWrapper",
     "FeatureShare",
     "LambdaInputTransformer",
+    "MaskedMetric",
     "MetricInputTransformer",
     "MetricTracker",
     "MinMaxMetric",

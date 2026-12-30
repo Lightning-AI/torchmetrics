@@ -17,11 +17,11 @@ import pytest
 import torch
 from torch import Tensor
 
-from torchmetrics import MeanSquaredError
+from torchmetrics import MeanAbsoluteError, MeanSquaredError, MetricCollection
 from torchmetrics.aggregation import MeanMetric
-from torchmetrics.classification import BinaryAccuracy
+from torchmetrics.classification import BinaryAccuracy, MulticlassAccuracy
 from torchmetrics.retrieval import RetrievalMAP
-from torchmetrics.wrappers import BinaryTargetTransformer, LambdaInputTransformer, MetricInputTransformer
+from torchmetrics.wrappers import BinaryTargetTransformer, LambdaInputTransformer, MaskedMetric, MetricInputTransformer
 from unittests._helpers import seed_all
 
 seed_all(42)
@@ -34,6 +34,64 @@ class TestMetricInputTransformer:
         """Tests that TypeError is raised when no wrapped_metric is passed."""
         with pytest.raises(TypeError, match=r"Expected wrapped metric to be an instance of .*"):
             MetricInputTransformer([])
+
+
+class TestMaskedMetric:
+    """Test masking over the leading dimensions of paired metric inputs."""
+
+    def test_padded_batches(self) -> None:
+        """Accumulate over valid tokens, including a valid zero and a fully padded batch."""
+        metric = MaskedMetric(MetricCollection({"mse": MeanSquaredError(), "mae": MeanAbsoluteError()}))
+        preds = torch.tensor([[1.0, 3.0], [5.0, float("nan")]])
+        target = torch.tensor([[0.0, 1.0], [2.0, 0.0]])
+        mask = torch.tensor([[True, True], [True, False]])
+        metric.update(preds=preds, target=target, mask=mask)
+        metric.update(preds, target, torch.zeros_like(mask))
+        batch = metric(torch.tensor([[4.0]]), torch.tensor([[0.0]]), mask=torch.tensor([[True]]))
+        assert batch["mse"] == 16
+        result = metric.compute()
+        assert result["mse"] == 7.5
+        assert result["mae"] == 2.5
+        metric.reset()
+        metric.update(preds, target, mask)
+        assert metric.compute()["mae"] == 2
+
+    def test_multioutput_gradients(self) -> None:
+        """Preserve output columns and exclude gradients from padding."""
+        metric = MaskedMetric(MeanSquaredError(num_outputs=2))
+        preds = torch.tensor([[[2.0, 3.0], [4.0, 5.0]]], requires_grad=True)
+        score = metric(preds, torch.zeros_like(preds), torch.tensor([[True, False]]))
+        torch.testing.assert_close(score, torch.tensor([4.0, 9.0]))
+        score.sum().backward()
+        torch.testing.assert_close(preds.grad, torch.tensor([[[4.0, 6.0], [0.0, 0.0]]]))
+
+    def test_mask_routed_only_to_wrapped_metric(self) -> None:
+        """Compare all positions and valid positions in the same collection."""
+        metrics = MetricCollection({"all": MeanSquaredError(), "valid": MaskedMetric(MeanSquaredError())})
+        preds = torch.tensor([[1.0, 3.0]])
+        metrics.update(preds, torch.zeros_like(preds), mask=torch.tensor([[True, False]]))
+        result = metrics.compute()
+        assert result["all"] == 5
+        assert result["valid"] == 1
+
+    def test_logits(self) -> None:
+        """Select token logits and labels with different trailing dimensions."""
+        metric = MaskedMetric(MulticlassAccuracy(num_classes=2, average="micro"))
+        preds = torch.tensor([[[0.1, 0.9], [0.8, 0.2], [0.0, 1.0]]])
+        target = torch.tensor([[1, 1, -100]])
+        assert metric(preds, target, mask=target != -100) == 0.5
+
+    def test_invalid_mask(self) -> None:
+        """Reject integer indexing and masks that would broadcast or add a dimension."""
+        metric = MaskedMetric(MeanSquaredError())
+        preds = torch.ones(2, 3)
+        with pytest.raises(TypeError, match="boolean"):
+            metric(preds, preds, torch.ones(2, 3, dtype=torch.long))
+        for mask in (torch.tensor(True), torch.ones(2, 1, dtype=torch.bool)):
+            with pytest.raises(ValueError, match="leading dimensions"):
+                metric.update(preds, preds, mask)
+        with pytest.raises(ValueError, match="leading dimensions"):
+            metric.update(preds, torch.zeros(2, 2), preds.bool())
 
 
 class TestLambdaInputTransformer:
