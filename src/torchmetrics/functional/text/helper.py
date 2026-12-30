@@ -316,6 +316,8 @@ def _validate_inputs(
     """
     if isinstance(hypothesis_corpus, str):
         hypothesis_corpus = [hypothesis_corpus]
+    if isinstance(ref_corpus, str):
+        ref_corpus = [ref_corpus]
 
     # Ensure reference corpus is properly of a type Sequence[Sequence[str]]
     if all(isinstance(ref, str) for ref in ref_corpus):
