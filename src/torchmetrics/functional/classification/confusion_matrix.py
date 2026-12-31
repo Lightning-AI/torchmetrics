@@ -497,8 +497,9 @@ def _multilabel_confusion_matrix_format(
     target = torch.movedim(target, 1, -1).reshape(-1, num_labels)
 
     if ignore_index is not None:
-        preds = preds.clone()
-        target = target.clone()
+        # small integer types such as uint8 cannot hold the negative numbers used below
+        preds = preds.clone() if preds.is_floating_point() else preds.to(torch.long, copy=True)
+        target = target.to(torch.long, copy=True)
         # Make sure that when we map, it will always result in a negative number that we can filter away
         # Each label correspond to a 2x2 matrix = 4 elements per label
         idx = target == ignore_index

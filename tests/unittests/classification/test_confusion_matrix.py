@@ -430,3 +430,22 @@ def test_wrapper_class(metric, kwargs, base_metric=ConfusionMatrix):
         instance = base_metric(**kwargs)
         assert isinstance(instance, metric)
         assert isinstance(instance, Metric)
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int8, torch.int32])
+@pytest.mark.parametrize("num_labels", [3, 32, 64])
+@pytest.mark.parametrize("labels_as_preds", [False, True])
+def test_multilabel_ignore_index_small_dtypes(labels_as_preds, num_labels, dtype):
+    """Test that ignoring labels does not overflow for small integer types."""
+    ignore_index = 100
+    preds = torch.randint(2, (50, num_labels)) if labels_as_preds else torch.rand(50, num_labels)
+    target = torch.randint(2, (50, num_labels))
+    target[::4] = ignore_index
+    preds_small, target_small = preds.to(dtype) if labels_as_preds else preds, target.to(dtype)
+    before = target_small.clone()
+
+    res = multilabel_confusion_matrix(preds_small, target_small, num_labels=num_labels, ignore_index=ignore_index)
+    expected = multilabel_confusion_matrix(preds, target, num_labels=num_labels, ignore_index=ignore_index)
+    assert torch.equal(res, expected)
+    assert res.sum() == (target != ignore_index).sum()
+    assert torch.equal(target_small, before)  # the input is not changed
