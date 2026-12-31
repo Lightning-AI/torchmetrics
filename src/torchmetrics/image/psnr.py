@@ -36,6 +36,8 @@ class PeakSignalNoiseRatio(Metric):
 
     Where :math:`\text{MSE}` denotes the `mean-squared-error`_ function.
 
+    Float16 and bfloat16 inputs are promoted to float32 before computing squared errors.
+
     As input to ``forward`` and ``update`` the metric accepts the following input
 
     - ``preds`` (:class:`~torch.Tensor`): Predictions from model of shape ``(N,C,H,W)``
