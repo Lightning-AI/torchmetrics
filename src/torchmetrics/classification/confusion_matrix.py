@@ -281,8 +281,8 @@ class MulticlassConfusionMatrix(Metric):
         """Update state with predictions and targets."""
         if self.validate_args:
             _multiclass_confusion_matrix_tensor_validation(preds, target, self.num_classes, self.ignore_index)
-        preds, target = _multiclass_confusion_matrix_format(preds, target, self.ignore_index)
-        confmat = _multiclass_confusion_matrix_update(preds, target, self.num_classes)
+        preds, target = _multiclass_confusion_matrix_format(preds, target)
+        confmat = _multiclass_confusion_matrix_update(preds, target, self.num_classes, self.ignore_index)
         self.confmat += confmat
 
     def compute(self) -> Tensor:

@@ -192,8 +192,8 @@ def multiclass_matthews_corrcoef(
     if validate_args:
         _multiclass_confusion_matrix_arg_validation(num_classes, ignore_index, normalize=None)
         _multiclass_confusion_matrix_tensor_validation(preds, target, num_classes, ignore_index)
-    preds, target = _multiclass_confusion_matrix_format(preds, target, ignore_index)
-    confmat = _multiclass_confusion_matrix_update(preds, target, num_classes)
+    preds, target = _multiclass_confusion_matrix_format(preds, target)
+    confmat = _multiclass_confusion_matrix_update(preds, target, num_classes, ignore_index)
     return _matthews_corrcoef_reduce(confmat)
 
 

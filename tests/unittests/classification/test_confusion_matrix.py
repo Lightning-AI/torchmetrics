@@ -30,6 +30,7 @@ from torchmetrics.functional.classification.confusion_matrix import (
     multiclass_confusion_matrix,
     multilabel_confusion_matrix,
 )
+from torchmetrics.functional.classification.stat_scores import multiclass_stat_scores
 from torchmetrics.metric import Metric
 from unittests import NUM_CLASSES, THRESHOLD
 from unittests._helpers import seed_all
@@ -430,3 +431,48 @@ def test_wrapper_class(metric, kwargs, base_metric=ConfusionMatrix):
         instance = base_metric(**kwargs)
         assert isinstance(instance, metric)
         assert isinstance(instance, Metric)
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires cuda")),
+    ],
+)
+@pytest.mark.parametrize("ignore_index", [0, 2, -1, 255])
+@pytest.mark.parametrize("metric", [multiclass_confusion_matrix, multiclass_stat_scores])
+def test_multiclass_ignore_index_same_as_removed(metric, ignore_index, device):
+    """Test that ignoring datapoints gives the same result as removing them first."""
+    preds = torch.randint(3, (200,), device=device)
+    target = torch.randint(3, (200,), device=device)
+    target[::4] = ignore_index
+    keep = target != ignore_index
+    res = metric(preds, target, num_classes=3, ignore_index=ignore_index, validate_args=False)
+    assert torch.equal(res, metric(preds[keep], target[keep], num_classes=3, validate_args=False))
+
+    # nothing is counted if all datapoints are ignored
+    target = torch.full_like(target, ignore_index)
+    assert metric(preds, target, num_classes=3, ignore_index=ignore_index, validate_args=False).sum() == 0
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires cuda")
+@pytest.mark.parametrize("ignore_index", [None, 0, 255])
+@pytest.mark.parametrize(
+    "metric",
+    [
+        multiclass_confusion_matrix,
+        partial(multiclass_stat_scores, average="micro"),
+        partial(multiclass_stat_scores, average="macro"),
+    ],
+)
+def test_multiclass_ignore_index_gpu_sync_points(metric, ignore_index):
+    """Test that ignoring datapoints does not wait for the GPU."""
+    preds = torch.randint(3, (200,), device="cuda")
+    target = torch.randint(3, (200,), device="cuda")
+    prev_sync_debug_mode = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        metric(preds, target, num_classes=3, ignore_index=ignore_index, validate_args=False)
+    finally:
+        torch.cuda.set_sync_debug_mode(prev_sync_debug_mode)
