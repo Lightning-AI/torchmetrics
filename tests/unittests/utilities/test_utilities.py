@@ -118,6 +118,16 @@ def test_flatten_dict():
     assert out_dup is False
 
 
+@pytest.mark.parametrize("length", [0, 1, 37])
+def test_bincount_fallback(length, use_deterministic_algorithms):
+    """Count strided inputs and preserve empty bins in the deterministic fallback."""
+    x = torch.arange(2 * length)[::2] % 7
+    expected = torch.bincount(x, minlength=10)
+    for device in ["cpu"] + (["cuda"] if torch.cuda.is_available() else []):
+        values = (torch.arange(2 * length, device=device) % 7)[::2]
+        torch.testing.assert_close(_bincount(values, minlength=10), expected.to(device))
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires gpu")
 def test_bincount(use_deterministic_algorithms):
     """Test that bincount works in deterministic setting on GPU."""

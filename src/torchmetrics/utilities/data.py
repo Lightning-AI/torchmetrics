@@ -177,8 +177,8 @@ def _bincount(x: Tensor, minlength: Optional[int] = None) -> Tensor:
 
     PyTorch currently does not support ``torch.bincount`` when running in deterministic mode on GPU or when running
     MPS devices or when running on XLA device. This implementation therefore falls back to using a combination of
-    `torch.arange` and `torch.eq` in these scenarios. A small performance hit can expected and higher memory consumption
-    as `[batch_size, mincount]` tensor needs to be initialized compared to native ``torch.bincount``.
+    `torch.arange` and `torch.eq` in these scenarios. The fallback broadcasts the bin indices, but still
+    creates a boolean comparison tensor of shape ``(x.numel(), minlength)``.
 
     Args:
         x: tensor to count
@@ -197,8 +197,8 @@ def _bincount(x: Tensor, minlength: Optional[int] = None) -> Tensor:
         minlength = len(torch.unique(x))
 
     if torch.are_deterministic_algorithms_enabled() or _XLA_AVAILABLE or x.is_mps:
-        mesh = torch.arange(minlength, device=x.device).repeat(len(x), 1)
-        return torch.eq(x.reshape(-1, 1), mesh).sum(dim=0)
+        bins = torch.arange(minlength, device=x.device)
+        return torch.eq(x.reshape(-1, 1), bins).sum(dim=0)
 
     return torch.bincount(x, minlength=minlength)
 
