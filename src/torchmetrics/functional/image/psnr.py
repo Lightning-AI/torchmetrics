@@ -69,9 +69,9 @@ def _psnr_update(
             Default is None meaning scores will be reduced across all dimensions.
 
     """
-    if not preds.is_floating_point():
+    if not preds.is_floating_point() or preds.dtype in (torch.float16, torch.bfloat16):
         preds = preds.to(torch.float32)
-    if not target.is_floating_point():
+    if not target.is_floating_point() or target.dtype in (torch.float16, torch.bfloat16):
         target = target.to(torch.float32)
 
     if dim is None:
@@ -129,8 +129,8 @@ def peak_signal_noise_ratio(
         >>> peak_signal_noise_ratio(pred, target, data_range=3.0)
         tensor(2.5527)
 
-    .. attention::
-        Half precision is only support on GPU for this metric.
+    .. note::
+        Float16 and bfloat16 inputs are promoted to float32 before computing squared errors.
 
     """
     if dim is None and reduction != "elementwise_mean":

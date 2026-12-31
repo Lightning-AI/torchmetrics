@@ -19,7 +19,7 @@ import pytest
 import torch
 from skimage.metrics import peak_signal_noise_ratio as skimage_peak_signal_noise_ratio
 
-from torchmetrics.functional import peak_signal_noise_ratio
+from torchmetrics.functional.image import peak_signal_noise_ratio
 from torchmetrics.image import PeakSignalNoiseRatio
 from unittests import BATCH_SIZE, NUM_BATCHES, _Input
 from unittests._helpers import seed_all
@@ -152,6 +152,27 @@ def test_reduction_for_dim_none(reduction):
 
     with pytest.warns(UserWarning, match=match):
         peak_signal_noise_ratio(_inputs[0].preds, _inputs[0].target, data_range=10.0, reduction=reduction, dim=None)
+
+
+@pytest.mark.parametrize("dim", [None, (1, 2, 3)])
+@pytest.mark.parametrize(
+    ("dtype", "shape", "error"),
+    [
+        (torch.float16, (2, 1, 256, 256), 1.0),
+        (torch.float16, (2, 1, 1, 1), 256.0),
+        (torch.bfloat16, (2, 1, 256, 257), 1.0),
+    ],
+)
+def test_psnr_low_precision(dtype, shape, error, dim):
+    """An error equal to the data range gives 0 dB even when its squared sum overflows or rounds."""
+    preds = torch.full(shape, error, dtype=dtype)
+    target = torch.zeros_like(preds)
+    score = peak_signal_noise_ratio(preds, target, data_range=error, dim=dim)
+    torch.testing.assert_close(score, torch.tensor(0.0))
+
+    metric = PeakSignalNoiseRatio(data_range=error, dim=dim)
+    metric.update(preds, target)
+    torch.testing.assert_close(metric.compute(), torch.tensor(0.0))
 
 
 def test_psnr_uint_dtype():
