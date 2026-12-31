@@ -412,6 +412,23 @@ def test_smape_extreme_finite_values(dtype, device):
     torch.testing.assert_close(metric.compute(), expected)
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("num_obs", [16384, 32768, 65536])
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA"))],
+)
+def test_smape_large_batch(dtype, num_obs, device):
+    """The sum over a large batch must not overflow half precision before the mean is taken."""
+    preds = torch.full((num_obs,), 60000.0, dtype=dtype, device=device)
+    expected = torch.tensor(2.0, dtype=dtype, device=device)
+    torch.testing.assert_close(symmetric_mean_absolute_percentage_error(preds, -preds), expected, atol=0, rtol=0)
+
+    metric = SymmetricMeanAbsolutePercentageError().to(device)
+    metric.update(preds, -preds)
+    torch.testing.assert_close(metric.compute(), torch.tensor(2.0, device=device), atol=0, rtol=0)
+
+
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
 def test_smape_smallest_difference(dtype):
     """Avoid losing a subnormal difference while guarding large inputs against overflow."""

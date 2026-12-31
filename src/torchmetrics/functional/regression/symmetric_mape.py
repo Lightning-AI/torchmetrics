@@ -45,7 +45,9 @@ def _symmetric_mean_absolute_percentage_error_update(
     abs_diff = torch.abs(preds - target)
     abs_per_error = abs_diff / torch.maximum(torch.abs(target) + torch.abs(preds), epsilon * scale)
 
-    sum_abs_per_error = 2 * torch.sum(abs_per_error)
+    # Each error is at most 1, but their sum can overflow half precision on large batches.
+    sum_dtype = torch.promote_types(abs_per_error.dtype, torch.float32)
+    sum_abs_per_error = 2 * torch.sum(abs_per_error, dtype=sum_dtype)
 
     num_obs = target.numel()
 
@@ -97,7 +99,9 @@ def symmetric_mean_absolute_percentage_error(preds: Tensor, target: Tensor) -> T
         preds,
         target,
     )
-    return _symmetric_mean_absolute_percentage_error_compute(
+    smape = _symmetric_mean_absolute_percentage_error_compute(
         sum_abs_per_error,
         num_obs,
     )
+    dtype = torch.result_type(preds, target)
+    return smape.to(dtype) if dtype.is_floating_point else smape
