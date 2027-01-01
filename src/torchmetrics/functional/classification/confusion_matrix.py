@@ -326,13 +326,12 @@ def _multiclass_confusion_matrix_update(
 ) -> Tensor:
     """Compute the bins to update the confusion matrix with."""
     unique_mapping = target.to(torch.long) * num_classes + preds.to(torch.long)
+    n_bins = num_classes**2
     if ignore_index is not None:
-        # count ignored datapoints in an extra bin that is dropped, as removing them needs a device sync on GPU
-        unique_mapping = torch.where(target == ignore_index, num_classes**2, unique_mapping)
-        bins = _bincount(unique_mapping, minlength=num_classes**2 + 1)[:-1]
-        return bins.reshape(num_classes, num_classes)
-    bins = _bincount(unique_mapping, minlength=num_classes**2)
-    return bins.reshape(num_classes, num_classes)
+        # move ignored datapoints past the last bin and drop them, as removing them needs a device sync on GPU
+        unique_mapping = torch.where(target == ignore_index, n_bins, unique_mapping)
+        return _bincount(unique_mapping, minlength=n_bins)[:n_bins].reshape(num_classes, num_classes)
+    return _bincount(unique_mapping, minlength=n_bins).reshape(num_classes, num_classes)
 
 
 def _multiclass_confusion_matrix_compute(

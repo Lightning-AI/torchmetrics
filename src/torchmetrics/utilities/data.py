@@ -206,9 +206,9 @@ def _bincount(x: Tensor, minlength: Optional[int] = None) -> Tensor:
         return torch.eq(x.reshape(-1, 1), mesh).sum(dim=0)
 
     if x.is_cuda and has_fixed_length:
-        # `histc` includes the upper limit in the last bin, so use one extra bin and drop it
-        n_bins = minlength + 1
-        return torch.histc(x.long(), bins=n_bins, min=0, max=n_bins)[:minlength]
+        # the upper limit of `histc` is inclusive, and it needs to be larger than the lower limit
+        n_bins = max(minlength, 2)
+        return torch.histc(x.long(), bins=n_bins, min=0, max=n_bins - 1)[:minlength]
 
     return torch.bincount(x, minlength=minlength)
 

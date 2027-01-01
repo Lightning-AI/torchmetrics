@@ -439,18 +439,18 @@ def _multiclass_stat_scores_update(
         target = target.flatten()
         preds = preds.to(torch.long)
         target = target.to(torch.long)
-        n_obs, n_bins = target.numel(), num_classes
+        n_obs = target.numel()
         if ignore_index is not None:
-            # count ignored datapoints in an extra bin that is dropped, as removing them needs a device sync on GPU
+            # move ignored datapoints past the last bin and drop them, as removing them needs a device sync on GPU
             keep = target != ignore_index
             preds = torch.where(keep, preds, num_classes)
             target = torch.where(keep, target, num_classes)
-            n_obs, n_bins = keep.sum(), num_classes + 1
-        tp = _bincount(torch.where(preds == target, target, num_classes), minlength=num_classes + 1)[:num_classes]
-        fp = _bincount(preds, minlength=n_bins)
-        fn = _bincount(target, minlength=n_bins)
+            n_obs = keep.sum()
+        tp = _bincount(torch.where(preds == target, target, num_classes), minlength=num_classes)[:num_classes]
+        fp = _bincount(preds, minlength=num_classes)
+        fn = _bincount(target, minlength=num_classes)
         if ignore_index is not None:
-            fp, fn = fp[:-1], fn[:-1]
+            fp, fn = fp[:num_classes], fn[:num_classes]
         fp, fn = fp - tp, fn - tp
         tn = n_obs - (tp + fp + fn)
     return tp, fp, tn, fn
