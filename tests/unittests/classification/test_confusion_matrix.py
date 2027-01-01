@@ -432,16 +432,27 @@ def test_wrapper_class(metric, kwargs, base_metric=ConfusionMatrix):
         assert isinstance(instance, Metric)
 
 
-@pytest.mark.parametrize("dtype", [torch.uint8, torch.int8, torch.int32])
+@pytest.mark.parametrize(
+    ("dtype", "ignore_index"),
+    [
+        (torch.uint8, 100),
+        (torch.int8, 100),
+        (torch.int8, -100),
+        (torch.int16, 100),
+        (torch.int16, -100),
+        (torch.int32, 100),
+        (torch.int32, -100),
+    ],
+)
 @pytest.mark.parametrize("num_labels", [3, 32, 64])
-@pytest.mark.parametrize("labels_as_preds", [False, True])
-def test_multilabel_ignore_index_small_dtypes(labels_as_preds, num_labels, dtype):
+@pytest.mark.parametrize("preds_type", ["probs", "labels", "bool"])
+def test_multilabel_ignore_index_small_dtypes(preds_type, num_labels, dtype, ignore_index):
     """Test that ignoring labels does not overflow for small integer types."""
-    ignore_index = 100
-    preds = torch.randint(2, (50, num_labels)) if labels_as_preds else torch.rand(50, num_labels)
+    preds = torch.rand(50, num_labels) if preds_type == "probs" else torch.randint(2, (50, num_labels))
     target = torch.randint(2, (50, num_labels))
     target[::4] = ignore_index
-    preds_small, target_small = preds.to(dtype) if labels_as_preds else preds, target.to(dtype)
+    preds_small = {"probs": preds, "labels": preds.to(dtype), "bool": preds.bool()}[preds_type]
+    target_small = target.to(dtype)
     before = target_small.clone()
 
     res = multilabel_confusion_matrix(preds_small, target_small, num_labels=num_labels, ignore_index=ignore_index)
