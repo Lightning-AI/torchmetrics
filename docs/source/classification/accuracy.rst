@@ -28,6 +28,12 @@ MulticlassAccuracy
 .. autoclass:: torchmetrics.classification.MulticlassAccuracy
     :exclude-members: update, compute
 
+MulticlassAccuracyWithinK
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. autoclass:: torchmetrics.classification.MulticlassAccuracyWithinK
+    :exclude-members: update, compute
+
 MultilabelAccuracy
 ^^^^^^^^^^^^^^^^^^
 
@@ -48,6 +54,11 @@ multiclass_accuracy
 ^^^^^^^^^^^^^^^^^^^
 
 .. autofunction:: torchmetrics.functional.classification.multiclass_accuracy
+
+multiclass_accuracy_within_k
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. autofunction:: torchmetrics.functional.classification.multiclass_accuracy_within_k
 
 multilabel_accuracy
 ^^^^^^^^^^^^^^^^^^^

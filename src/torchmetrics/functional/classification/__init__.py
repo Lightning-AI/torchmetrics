@@ -17,6 +17,7 @@ from torchmetrics.functional.classification.accuracy import (
     multiclass_accuracy,
     multilabel_accuracy,
 )
+from torchmetrics.functional.classification.accuracy_within_k import multiclass_accuracy_within_k
 from torchmetrics.functional.classification.auroc import auroc, binary_auroc, multiclass_auroc, multilabel_auroc
 from torchmetrics.functional.classification.average_precision import (
     average_precision,
@@ -194,6 +195,7 @@ __all__ = [
     "logauc",
     "matthews_corrcoef",
     "multiclass_accuracy",
+    "multiclass_accuracy_within_k",
     "multiclass_auroc",
     "multiclass_average_precision",
     "multiclass_calibration_error",

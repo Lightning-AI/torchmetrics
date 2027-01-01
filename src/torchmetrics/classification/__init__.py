@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from torchmetrics.classification.accuracy import Accuracy, BinaryAccuracy, MulticlassAccuracy, MultilabelAccuracy
+from torchmetrics.classification.accuracy_within_k import MulticlassAccuracyWithinK
 from torchmetrics.classification.auroc import AUROC, BinaryAUROC, MulticlassAUROC, MultilabelAUROC
 from torchmetrics.classification.average_precision import (
     AveragePrecision,
@@ -175,6 +176,7 @@ __all__ = [
     "MatthewsCorrCoef",
     "MulticlassAUROC",
     "MulticlassAccuracy",
+    "MulticlassAccuracyWithinK",
     "MulticlassAveragePrecision",
     "MulticlassCalibrationError",
     "MulticlassCohenKappa",
