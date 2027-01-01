@@ -363,6 +363,20 @@ class TestMeanError(MetricTester):
 
 
 @pytest.mark.parametrize(
+    ("preds", "target", "expected"),
+    [
+        (torch.tensor([0], dtype=torch.uint8), torch.tensor([255], dtype=torch.uint8), 1.0),
+        (torch.tensor([254], dtype=torch.uint8), torch.tensor([255], dtype=torch.uint8), 1 / 255),
+        (torch.tensor([0], dtype=torch.int8), torch.tensor([-128], dtype=torch.int8), 1.0),
+    ],
+)
+def test_mean_absolute_percentage_error_integer_inputs(preds, target, expected):
+    """Test MAPE avoids integer subtraction overflow."""
+    assert mean_absolute_percentage_error(preds, target).item() == pytest.approx(expected)
+    assert MeanAbsolutePercentageError()(preds, target).item() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
     "metric_class",
     [
         MeanSquaredError,
