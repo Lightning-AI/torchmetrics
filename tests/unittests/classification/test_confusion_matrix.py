@@ -456,6 +456,18 @@ def test_multiclass_ignore_index_same_as_removed(metric, ignore_index, device):
     assert metric(preds, target, num_classes=3, ignore_index=ignore_index, validate_args=False).sum() == 0
 
 
+@pytest.mark.parametrize("ignore_index", [-1, 255])
+@pytest.mark.parametrize("metric", [multiclass_confusion_matrix, multiclass_stat_scores])
+def test_multiclass_ignore_index_uint8_target(metric, ignore_index):
+    """Test that ``255`` is ignored in ``uint8`` targets, also when it is given as ``-1``."""
+    preds = torch.randint(3, (200,))
+    target = torch.randint(3, (200,), dtype=torch.uint8)
+    target[::4] = 255
+    keep = target != 255
+    res = metric(preds, target, num_classes=3, ignore_index=ignore_index, validate_args=False)
+    assert torch.equal(res, metric(preds[keep], target[keep], num_classes=3, validate_args=False))
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="test requires cuda")
 @pytest.mark.parametrize("ignore_index", [None, 0, 255])
 @pytest.mark.parametrize(

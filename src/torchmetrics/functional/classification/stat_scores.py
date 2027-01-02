@@ -437,12 +437,13 @@ def _multiclass_stat_scores_update(
     else:
         preds = preds.flatten()
         target = target.flatten()
+        # compare in the original dtype, as small integer types can wrap around `ignore_index` (e.g. -1 is 255 in uint8)
+        keep = target != ignore_index if ignore_index is not None else None
         preds = preds.to(torch.long)
         target = target.to(torch.long)
         n_obs = target.numel()
-        if ignore_index is not None:
+        if keep is not None:
             # move ignored datapoints past the last bin and drop them, as removing them needs a device sync on GPU
-            keep = target != ignore_index
             preds = torch.where(keep, preds, num_classes)
             target = torch.where(keep, target, num_classes)
             n_obs = keep.sum()
