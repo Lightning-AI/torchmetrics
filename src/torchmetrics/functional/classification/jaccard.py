@@ -235,8 +235,8 @@ def multiclass_jaccard_index(
     if validate_args:
         _multiclass_jaccard_index_arg_validation(num_classes, ignore_index, average)
         _multiclass_confusion_matrix_tensor_validation(preds, target, num_classes, ignore_index)
-    preds, target = _multiclass_confusion_matrix_format(preds, target, ignore_index)
-    confmat = _multiclass_confusion_matrix_update(preds, target, num_classes)
+    preds, target = _multiclass_confusion_matrix_format(preds, target)
+    confmat = _multiclass_confusion_matrix_update(preds, target, num_classes, ignore_index)
     return _jaccard_index_reduce(confmat, average=average, ignore_index=ignore_index, zero_division=zero_division)
 
 

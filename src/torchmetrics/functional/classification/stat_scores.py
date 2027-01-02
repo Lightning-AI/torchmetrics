@@ -426,27 +426,34 @@ def _multiclass_stat_scores_update(
     elif average == "micro":
         preds = preds.flatten()
         target = target.flatten()
+        correct, wrong, n_obs = preds == target, preds != target, target.numel()
         if ignore_index is not None:
-            idx = target != ignore_index
-            preds = preds[idx]
-            target = target[idx]
-        tp = (preds == target).sum()
-        fp = (preds != target).sum()
-        fn = (preds != target).sum()
-        tn = num_classes * preds.numel() - (fp + fn + tp)
+            keep = target != ignore_index
+            correct, wrong, n_obs = correct & keep, wrong & keep, keep.sum()
+        tp = correct.sum()
+        fp = wrong.sum()
+        fn = wrong.sum()
+        tn = num_classes * n_obs - (fp + fn + tp)
     else:
         preds = preds.flatten()
         target = target.flatten()
-        if ignore_index is not None:
-            idx = target != ignore_index
-            preds = preds[idx]
-            target = target[idx]
+        # compare in the original dtype, as small integer types can wrap around `ignore_index` (e.g. -1 is 255 in uint8)
+        keep = target != ignore_index if ignore_index is not None else None
         preds = preds.to(torch.long)
         target = target.to(torch.long)
-        tp = _bincount(torch.where(preds == target, target, num_classes), minlength=num_classes + 1)[:num_classes]
-        fp = _bincount(preds, minlength=num_classes) - tp
-        fn = _bincount(target, minlength=num_classes) - tp
-        tn = target.numel() - (tp + fp + fn)
+        n_obs = target.numel()
+        if keep is not None:
+            # move ignored datapoints past the last bin and drop them, as removing them needs a device sync on GPU
+            preds = torch.where(keep, preds, num_classes)
+            target = torch.where(keep, target, num_classes)
+            n_obs = keep.sum()
+        tp = _bincount(torch.where(preds == target, target, num_classes), minlength=num_classes)[:num_classes]
+        fp = _bincount(preds, minlength=num_classes)
+        fn = _bincount(target, minlength=num_classes)
+        if ignore_index is not None:
+            fp, fn = fp[:num_classes], fn[:num_classes]
+        fp, fn = fp - tp, fn - tp
+        tn = n_obs - (tp + fp + fn)
     return tp, fp, tn, fn
 
 

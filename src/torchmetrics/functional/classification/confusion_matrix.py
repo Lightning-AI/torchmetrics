@@ -321,11 +321,17 @@ def _multiclass_confusion_matrix_format(
     return preds, target
 
 
-def _multiclass_confusion_matrix_update(preds: Tensor, target: Tensor, num_classes: int) -> Tensor:
+def _multiclass_confusion_matrix_update(
+    preds: Tensor, target: Tensor, num_classes: int, ignore_index: Optional[int] = None
+) -> Tensor:
     """Compute the bins to update the confusion matrix with."""
     unique_mapping = target.to(torch.long) * num_classes + preds.to(torch.long)
-    bins = _bincount(unique_mapping, minlength=num_classes**2)
-    return bins.reshape(num_classes, num_classes)
+    n_bins = num_classes**2
+    if ignore_index is not None:
+        # move ignored datapoints past the last bin and drop them, as removing them needs a device sync on GPU
+        unique_mapping = torch.where(target == ignore_index, n_bins, unique_mapping)
+        return _bincount(unique_mapping, minlength=n_bins)[:n_bins].reshape(num_classes, num_classes)
+    return _bincount(unique_mapping, minlength=n_bins).reshape(num_classes, num_classes)
 
 
 def _multiclass_confusion_matrix_compute(
@@ -402,8 +408,8 @@ def multiclass_confusion_matrix(
     if validate_args:
         _multiclass_confusion_matrix_arg_validation(num_classes, ignore_index, normalize)
         _multiclass_confusion_matrix_tensor_validation(preds, target, num_classes, ignore_index)
-    preds, target = _multiclass_confusion_matrix_format(preds, target, ignore_index)
-    confmat = _multiclass_confusion_matrix_update(preds, target, num_classes)
+    preds, target = _multiclass_confusion_matrix_format(preds, target)
+    confmat = _multiclass_confusion_matrix_update(preds, target, num_classes, ignore_index)
     return _multiclass_confusion_matrix_compute(confmat, normalize)
 
 
