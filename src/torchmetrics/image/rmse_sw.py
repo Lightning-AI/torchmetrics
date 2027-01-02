@@ -18,7 +18,7 @@ from typing import Any, Optional, Union
 import torch
 from torch import Tensor
 
-from torchmetrics.functional.image.rmse_sw import _rmse_sw_compute, _rmse_sw_update
+from torchmetrics.functional.image.rmse_sw import _rmse_sw_update
 from torchmetrics.metric import Metric
 from torchmetrics.utilities.imports import _MATPLOTLIB_AVAILABLE
 from torchmetrics.utilities.plot import _AX_TYPE, _PLOT_OUT_TYPE
@@ -63,7 +63,6 @@ class RootMeanSquaredErrorUsingSlidingWindow(Metric):
     plot_lower_bound: float = 0.0
 
     rmse_val_sum: Tensor
-    rmse_map: Optional[Tensor] = None
     total_images: Tensor
 
     def __init__(
@@ -81,19 +80,14 @@ class RootMeanSquaredErrorUsingSlidingWindow(Metric):
 
     def update(self, preds: Tensor, target: Tensor) -> None:
         """Update state with predictions and targets."""
-        if self.rmse_map is None:
-            _img_shape = target.shape[1:]  # channels, width, height
-            self.rmse_map = torch.zeros(_img_shape, dtype=target.dtype, device=target.device)
-
-        self.rmse_val_sum, self.rmse_map, self.total_images = _rmse_sw_update(
-            preds, target, self.window_size, self.rmse_val_sum, self.rmse_map, self.total_images
+        # the RMSE map is not part of the metric result, so it is not accumulated across batches
+        self.rmse_val_sum, _, self.total_images = _rmse_sw_update(
+            preds, target, self.window_size, self.rmse_val_sum, None, self.total_images
         )
 
     def compute(self) -> Optional[Tensor]:
-        """Compute Root Mean Squared Error (using sliding window) and potentially return RMSE map."""
-        assert self.rmse_map is not None  # noqa: S101  # needed for mypy
-        rmse, _ = _rmse_sw_compute(self.rmse_val_sum, self.rmse_map, self.total_images)
-        return rmse
+        """Compute Root Mean Squared Error (using sliding window)."""
+        return self.rmse_val_sum / self.total_images
 
     def plot(
         self, val: Optional[Union[Tensor, Sequence[Tensor]]] = None, ax: Optional[_AX_TYPE] = None

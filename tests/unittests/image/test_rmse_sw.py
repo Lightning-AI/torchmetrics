@@ -83,3 +83,14 @@ class TestRootMeanSquareErrorWithSlidingWindow(MetricTester):
             reference_metric=partial(_reference_sewar_rmse_sw, window_size=window_size),
             metric_args={"window_size": window_size},
         )
+
+
+def test_rmse_sw_different_image_sizes():
+    """Images of different sizes can be given in consecutive updates and after a reset."""
+    metric = RootMeanSquaredErrorUsingSlidingWindow(window_size=3)
+    metric.update(torch.zeros(2, 3, 32, 32), torch.ones(2, 3, 32, 32))
+    metric.update(torch.zeros(1, 3, 48, 40), torch.full((1, 3, 48, 40), 4.0))
+    assert torch.isclose(metric.compute(), torch.tensor(2.0))
+    metric.reset()
+    metric.update(torch.zeros(1, 3, 48, 40), torch.full((1, 3, 48, 40), 2.0))
+    assert torch.isclose(metric.compute(), torch.tensor(2.0))
